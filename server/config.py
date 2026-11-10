@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -13,9 +14,16 @@ def _flag(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
 
 
+# Saves live beside the project, not wherever the server happened to be launched from.
+DEFAULT_DB = str(Path(__file__).resolve().parent.parent / "echobound.db")
+# The Vite dev client is a different origin from the API it proxies to.
+DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+
+
 @dataclass
 class Settings:
-    database_path: str = "echobound.db"
+    database_path: str = DEFAULT_DB
+    allowed_origins: tuple[str, ...] = field(default=DEV_ORIGINS)
     use_ai: bool = False
     llm_api_key: str = ""
     llm_model: str = "claude-sonnet-5-5"
@@ -25,7 +33,8 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
-            database_path=os.getenv("DATABASE_PATH") or "echobound.db",
+            database_path=os.getenv("DATABASE_PATH") or DEFAULT_DB,
+            allowed_origins=tuple(o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()) or DEV_ORIGINS,
             use_ai=_flag("USE_AI"),
             llm_api_key=os.getenv("LLM_API_KEY", ""),
             llm_model=os.getenv("LLM_MODEL") or "claude-sonnet-5-5",

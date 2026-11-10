@@ -32,8 +32,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if request.method in UNSAFE:
             origin = request.headers.get("origin")
             if origin:
-                host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
-                if urlparse(origin).netloc != host:
+                same_host = urlparse(origin).netloc == request.headers.get("host", "")
+                if not same_host and origin.rstrip("/") not in settings.allowed_origins:
                     return JSONResponse({"error": "cross_origin", "message": "Cross-origin requests are not allowed."}, status_code=403)
         return await call_next(request)
 

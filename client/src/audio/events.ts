@@ -9,8 +9,10 @@ export interface NoteVisualEvent {
   beat: number;
   /** Index of this note in the motif order when it is a bell note (0..3), else -1 */
   motifIndex: number;
-  /** Audio-context time the note sounds at */
+  /** Audio-context time the note sounds at (0 in quiet mode) */
   audioTime: number;
+  /** True for a motif preview outside the running arrangement */
+  preview?: boolean;
 }
 
 type Listener<T> = (e: T) => void;

@@ -134,6 +134,9 @@ def test_cross_origin_writes_are_refused(client):
     r = client.post("/api/session", headers={"origin": "https://evil.example"})
     assert r.status_code == 403
     assert client.post("/api/session", headers={"origin": "http://testserver"}).status_code == 200
+    # The Vite dev client proxies to the API from its own origin; that one origin is allowed by default.
+    assert client.post("/api/session", headers={"origin": "http://localhost:5173"}).status_code == 200
+    assert client.post("/api/session", headers={"origin": "http://localhost:5173.evil.example"}).status_code == 403
 
 
 def test_preferences_never_change_progress(client):

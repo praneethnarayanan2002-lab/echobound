@@ -48,6 +48,22 @@ combinations are validated in tests.
 409 (stale version, locked choice, finished run) and 422 (invalid choice) responses include
 the current `view`, so the client can always re-render the truth without a second request.
 
+## 2026-11-10 — Quiet mode runs a silent clock, not a muted engine
+"Begin in quiet mode" never creates an audio context. A timer walks the same validated plan
+at 88 BPM and emits the same note and beat events, so every visual that is driven by the
+music still fires. Visual code subscribes to one event source in both modes.
+
+## 2026-11-10 — Allowed origins for the dev client
+Found in the browser, not in tests: the Vite proxy rewrites `Host`, so the same-origin guard
+refused every write. `ALLOWED_ORIGINS` now lists origins that may write (default: the Vite
+dev client). Everything else with an `Origin` header that is not our own host gets 403.
+
+## 2026-11-10 — Concept art becomes the painted backdrop (user direction)
+The user reviewed the build and asked for the look of the blueprint's concept art: painted
+scenes, storybook lettering, parchment UI. The master prompt's "inline SVG scenery" is
+replaced by painted plates rendered on the Pixi canvas (so lightning can relight them and
+shockwaves can bend them), with crisp SVG foreground silhouettes and DOM UI above.
+
 ---
 
 # Phase reports
@@ -74,3 +90,15 @@ loosened, idempotency removed, moth mentioned when not rescued) each failed the 
 **Cut:** nothing.
 **Debt:** `starlette.testclient` warns that `httpx` is deprecated in favour of `httpx2`;
 the master prompt pins `httpx`, so it stays for now.
+
+## Phase 3 — Playable skeleton
+**Built:** API client with idempotent retries, zustand store for the whole run flow, title,
+motif setup (preview, naming, mood, instrument), story screen (word-by-word prose, choices
+with visible score effects, locked Restore with its reason, sound panel, meters, journal,
+pause), journey card, replay, quiet-mode silent clock, motif preview, keyboard play
+(1-3, J, P, Escape).
+**Verified in a browser:** sound-mode run with a mid-run refresh and resume; a keyboard-only
+quiet-mode run through a locked Restore to the Quiet ending, journey card, and replay.
+No console errors. 148 server tests still pass.
+**Cut:** nothing. Visuals are deliberately plain; the art pass is Phase 4.
+**Debt:** no automated browser test yet; the playthroughs above were driven by hand.

@@ -1,6 +1,7 @@
 import * as Tone from 'tone';
-import { BPM, LIMITS, validatePlan, type MusicPlan } from '../shared/music';
-import { Arrangement } from './compiler';
+import { BPM, LIMITS, MOTIFS, SECONDS_PER_BEAT, validatePlan, type MotifId, type MusicPlan } from '../shared/music';
+import { Arrangement, flattenPlan, type FlatNote } from './compiler';
+import { createVoice } from './instruments';
 import { Emitter, type NoteVisualEvent } from './events';
 import { InstrumentRack } from './instruments';
 
@@ -13,6 +14,8 @@ import { InstrumentRack } from './instruments';
  *   ui / world sfx ───────────────────────────────→ sfxBus ──┘
  */
 class AudioEngine {
+  /** 'sound' after Begin with sound, 'quiet' after Begin in quiet mode. */
+  mode: 'off' | 'sound' | 'quiet' = 'off';
   started = false;
   muted = false;
   paused = false;
@@ -40,6 +43,8 @@ class AudioEngine {
   private starting: Promise<void> | null = null;
   private volumes = { master: 0.8, music: 0.9, weather: 0.8, sfx: 0.8 };
   private disposeTimers = new Map<Arrangement, number>();
+  /** Instruments in the plan that is playing (or, in quiet mode, being shown). */
+  planLabel = '';
 
   /** Must be called from inside a user gesture ("Begin with sound"). */
   start(): Promise<void> {
@@ -72,7 +77,78 @@ class AudioEngine {
       Tone.getDraw().schedule(() => this.beats.emit({ beat, bar: Math.floor(beat / 4), audioTime: time }), time);
     }, '4n', 0);
     transport.start('+0.05');
+    this.stopQuietClock();
     this.started = true;
+    this.mode = 'sound';
+  }
+
+  // ---- quiet mode ---------------------------------------------------------
+  // No audio context at all. A silent clock walks the same plan at 88 BPM and emits the
+  // same note and beat events, so every sound event still has its visual equivalent.
+  private quietNotes: FlatNote[] = [];
+  private quietNext: FlatNote[] | null = null;
+  private quietTimer: number | null = null;
+  private quietPos = 0;
+  private quietLast = 0;
+
+  startQuiet() {
+    if (this.started || this.mode === 'quiet') return;
+    this.mode = 'quiet';
+    this.quietPos = 0;
+    this.quietLast = performance.now();
+    this.quietTimer = window.setInterval(() => this.quietTick(), 30);
+  }
+
+  private stopQuietClock() {
+    if (this.quietTimer !== null) window.clearInterval(this.quietTimer);
+    this.quietTimer = null;
+    this.quietNotes = [];
+    this.quietNext = null;
+  }
+
+  private quietTick() {
+    const now = performance.now();
+    const dt = Math.min(0.25, (now - this.quietLast) / 1000);
+    this.quietLast = now;
+    if (this.paused || document.hidden) return;
+    const from = this.quietPos;
+    const to = from + dt / SECONDS_PER_BEAT;
+    for (let b = Math.ceil(from); b < to; b++) {
+      if (b % 4 === 0 && this.quietNext) { this.quietNotes = this.quietNext; this.quietNext = null; }
+      const beat = b % 16;
+      this.beats.emit({ beat, bar: Math.floor(beat / 4), audioTime: 0 });
+    }
+    const loopFrom = from % 16, loopTo = loopFrom + (to - from);
+    for (const n of this.quietNotes) {
+      const hit = (n.beat >= loopFrom && n.beat < loopTo) || (n.beat + 16 >= loopFrom && n.beat + 16 < loopTo);
+      if (hit) {
+        this.notes.emit({ instrument: n.instrument, midi: n.event.midiNotes, velocity: n.event.velocity,
+          durationBeats: n.event.durationBeats, beat: n.beat, motifIndex: n.motifIndex, audioTime: 0 });
+      }
+    }
+    this.quietPos = to;
+  }
+
+  /** Play the four motif notes once, outside the arrangement. Works in both modes. */
+  previewMotif(motifId: MotifId, spacing = 0.36) {
+    const midi = MOTIFS[motifId].midi;
+    const emit = (i: number, audioTime: number) => this.notes.emit({
+      instrument: 'bell', midi: [midi[i]], velocity: 0.5, durationBeats: 1, beat: i, motifIndex: i, audioTime, preview: true,
+    });
+    if (this.mode !== 'sound') {
+      midi.forEach((_, i) => window.setTimeout(() => emit(i, 0), i * spacing * 1000));
+      return;
+    }
+    const voice = createVoice('bell');
+    const gain = new Tone.Gain(Tone.dbToGain(-13)).connect(this.rack.inputs.bell);
+    voice.output.connect(gain);
+    const t0 = Tone.now() + 0.03;
+    midi.forEach((m, i) => {
+      const t = t0 + i * spacing;
+      voice.trigger([m], 0.6, t, 0.5);
+      Tone.getDraw().schedule(() => emit(i, t), t);
+    });
+    window.setTimeout(() => { voice.dispose(); gain.dispose(); }, (4 * spacing + 5) * 1000);
   }
 
   get isRunning(): boolean {
@@ -91,13 +167,19 @@ class AudioEngine {
    * If the overlap would exceed the voice cap, the old one fades first, then the new starts.
    */
   playPlan(plan: MusicPlan, fallback?: MusicPlan): { ok: boolean; errors: string[]; usedFallback: boolean } {
-    if (!this.started) return { ok: false, errors: ['engine not started'], usedFallback: false };
+    if (this.mode === 'off') return { ok: false, errors: ['engine not started'], usedFallback: false };
     let chosen = plan;
     let usedFallback = false;
     const res = validatePlan(plan);
     if (!res.ok) {
       if (fallback && validatePlan(fallback).ok) { chosen = fallback; usedFallback = true; }
       else return { ok: false, errors: res.errors, usedFallback: false };
+    }
+    this.planLabel = chosen.tracks.map((t) => t.instrumentId).join(' + ');
+    if (this.mode === 'quiet') {
+      const flat = flattenPlan(chosen);
+      if (this.quietNotes.length === 0) this.quietNotes = flat; else this.quietNext = flat;
+      return { ok: true, errors: usedFallback ? res.errors : [], usedFallback };
     }
 
     // A queued arrangement that has not started sounding yet is simply replaced, so rapid
@@ -163,6 +245,9 @@ class AudioEngine {
 
   /** Stop all music cleanly. Transport keeps running so weather and sfx stay on the grid. */
   stopMusic(fadeSeconds = 0.3) {
+    this.planLabel = '';
+    this.quietNotes = [];
+    this.quietNext = null;
     if (!this.started) return;
     const now = Tone.now();
     for (const arr of [this.current, ...this.outgoing]) {
@@ -178,6 +263,9 @@ class AudioEngine {
 
   /** Remove every schedule and node from the old run. */
   resetRun() {
+    this.planLabel = '';
+    this.quietNotes = [];
+    this.quietNext = null;
     if (!this.started) return;
     for (const id of this.disposeTimers.values()) window.clearTimeout(id);
     this.disposeTimers.clear();
@@ -219,8 +307,9 @@ class AudioEngine {
   }
 
   async pause() {
-    if (!this.started || this.paused) return;
+    if (this.paused) return;
     this.paused = true;
+    if (!this.started) return;
     this.master.gain.rampTo(0, 0.08);
     await new Promise((r) => setTimeout(r, 100));
     Tone.getTransport().pause();
@@ -228,7 +317,8 @@ class AudioEngine {
   }
 
   async resume() {
-    if (!this.started || !this.paused) return;
+    if (!this.paused) return;
+    if (!this.started) { this.paused = false; this.quietLast = performance.now(); return; }
     await (Tone.getContext().rawContext as AudioContext).resume();
     Tone.getTransport().start();
     this.paused = false;
@@ -253,6 +343,7 @@ class AudioEngine {
     const cur = this.current;
     return {
       started: this.started,
+      mode: this.mode,
       paused: this.paused,
       activeLoops: (cur ? cur.parts.length : 0) + [...this.outgoing].reduce((n, a) => n + a.parts.length, 0),
       arrangements: (cur ? 1 : 0) + this.outgoing.size,

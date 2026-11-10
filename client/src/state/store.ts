@@ -1,0 +1,238 @@
+import { create } from 'zustand';
+import { audio } from '../audio/engine';
+import { buildPlan, type ArrangementId } from '../audio/plans';
+import type { InstrumentId, Mood, MotifId } from '../shared/music';
+import { api, ApiFailure, newRequestId } from './api';
+import { gameEvents } from './events';
+import type { ChoiceView, JourneyView, NodeId, RunView } from './types';
+
+export type Screen = 'title' | 'setup' | 'story' | 'journey';
+export type Quality = 'auto' | 'high' | 'medium' | 'low';
+
+export interface Settings {
+  master: number;
+  music: number;
+  weather: number;
+  sfx: number;
+  muted: boolean;
+  reducedMotion: boolean;
+  reduceFlashes: boolean;
+  quality: Quality;
+}
+
+const SETTINGS_KEY = 'echobound.settings';
+const RUN_KEY = 'echobound.runId';
+
+const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function loadSettings(): Settings {
+  const base: Settings = { master: 0.8, music: 0.9, weather: 0.8, sfx: 0.8, muted: false, reducedMotion: prefersReducedMotion(), reduceFlashes: false, quality: 'auto' };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return { ...base, ...(JSON.parse(raw) as Partial<Settings>) };
+  } catch { /* storage unavailable: defaults are fine */ }
+  return base;
+}
+
+function saveLocal(key: string, value: string | null) {
+  try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* ignore */ }
+}
+
+const FALLBACK_ARRANGEMENT: Record<NodeId, ArrangementId> = {
+  S0: 'solo_bell', S1: 'bell_pad', S2: 'bell_pad', S3: 'full', S4: 'full',
+  E_RESTORE: 'finale', E_REMIX: 'remix', E_QUIET: 'quiet',
+};
+
+/** Send the view's plan to the engine. An invalid plan is replaced by the client's prepared one. */
+function playMusicFor(view: RunView) {
+  const fallback = buildPlan(view.state.motifId, view.state.mood, FALLBACK_ARRANGEMENT[view.state.currentNode]);
+  const res = audio.playPlan(view.music, fallback);
+  if (res.usedFallback) console.warn('[music] server plan rejected, prepared plan used:', res.errors);
+}
+
+interface GameStore {
+  screen: Screen;
+  booted: boolean;
+  soundMode: 'sound' | 'quiet' | null;
+  view: RunView | null;
+  /** A saved run found at boot; offered as "Continue" on the title screen. */
+  savedRun: RunView | null;
+  journey: JourneyView | null;
+  pending: boolean;
+  starting: boolean;
+  error: string | null;
+  feedback: string | null;
+  paused: boolean;
+  journalOpen: boolean;
+  settings: Settings;
+
+  boot: () => Promise<void>;
+  begin: (mode: 'sound' | 'quiet', resume: boolean) => Promise<void>;
+  startRun: (motifId: MotifId, motifName: string, mood: Mood, instrument: InstrumentId) => Promise<void>;
+  choose: (choice: ChoiceView, at?: { x: number; y: number } | null) => Promise<void>;
+  setPreference: (prefs: { mood?: Mood; preferredInstrument?: InstrumentId }) => Promise<void>;
+  openJourney: () => Promise<void>;
+  replay: () => void;
+  setPaused: (p: boolean) => void;
+  setJournalOpen: (o: boolean) => void;
+  setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  clearError: () => void;
+}
+
+function applyAudioSettings(s: Settings) {
+  audio.setVolume('master', s.master);
+  audio.setVolume('music', s.music);
+  audio.setVolume('weather', s.weather);
+  audio.setVolume('sfx', s.sfx);
+  audio.setMuted(s.muted);
+}
+
+export const useGame = create<GameStore>((set, get) => ({
+  screen: 'title',
+  booted: false,
+  soundMode: null,
+  view: null,
+  savedRun: null,
+  journey: null,
+  pending: false,
+  starting: false,
+  error: null,
+  feedback: null,
+  paused: false,
+  journalOpen: false,
+  settings: loadSettings(),
+
+  boot: async () => {
+    if (get().booted) return;
+    try {
+      const session = await api.session();
+      let runId: string | null = null;
+      try { runId = localStorage.getItem(RUN_KEY); } catch { /* ignore */ }
+      runId = runId ?? session.latestRunId;
+      let savedRun: RunView | null = null;
+      if (runId) {
+        try { savedRun = await api.getRun(runId); } catch { saveLocal(RUN_KEY, null); }
+      }
+      set({ booted: true, savedRun, error: null });
+    } catch (e) {
+      set({ booted: true, error: (e as Error).message });
+    }
+  },
+
+  begin: async (mode, resume) => {
+    if (get().starting) return;
+    set({ starting: true, error: null });
+    try {
+      if (mode === 'sound') await audio.start(); else audio.startQuiet();
+      applyAudioSettings(get().settings);
+      const saved = get().savedRun;
+      if (resume && saved) {
+        set({ soundMode: mode, view: saved, screen: 'story', feedback: null, starting: false });
+        playMusicFor(saved);
+        gameEvents.emit({ type: 'scene-enter', nodeId: saved.state.currentNode, from: null, view: saved, resumed: true });
+      } else {
+        set({ soundMode: mode, screen: 'setup', starting: false });
+      }
+    } catch (e) {
+      set({ starting: false, error: `Sound could not start: ${(e as Error).message}` });
+    }
+  },
+
+  startRun: async (motifId, motifName, mood, instrument) => {
+    if (get().pending) return;
+    set({ pending: true, error: null });
+    try {
+      // The session cookie may have been lost (cleared storage); re-establish it quietly.
+      await api.session();
+      const view = await api.createRun(motifId, motifName, mood, instrument, newRequestId());
+      saveLocal(RUN_KEY, view.runId);
+      audio.resetRun();
+      gameEvents.emit({ type: 'run-reset' });
+      set({ view, savedRun: view, journey: null, screen: 'story', pending: false, feedback: null });
+      playMusicFor(view);
+      gameEvents.emit({ type: 'scene-enter', nodeId: 'S0', from: null, view, resumed: false });
+    } catch (e) {
+      set({ pending: false, error: (e as Error).message });
+    }
+  },
+
+  choose: async (choice, at = null) => {
+    const { view, pending } = get();
+    if (!view || pending || choice.locked) return;
+    const from = view.state.currentNode;
+    set({ pending: true, error: null });
+    gameEvents.emit({ type: 'choice-confirmed', choice, nodeId: from, at });
+    try {
+      const next = await api.choose(view.runId, choice.id, view.state.stateVersion, newRequestId());
+      set({ view: next, savedRun: next, pending: false, feedback: next.feedback });
+      playMusicFor(next);
+      gameEvents.emit({
+        type: 'choice-applied', choice, from, view: next,
+        trustDelta: next.state.trust - view.state.trust, resonanceDelta: next.state.resonance - view.state.resonance,
+      });
+      gameEvents.emit({ type: 'scene-enter', nodeId: next.state.currentNode, from, view: next, resumed: false });
+    } catch (e) {
+      const f = e as ApiFailure;
+      if (f instanceof ApiFailure && f.view) {
+        // The server sent its latest truth (stale version, locked choice). Show that.
+        const moved = f.view.state.stateVersion !== view.state.stateVersion;
+        set({ view: f.view, savedRun: f.view, pending: false, error: f.code === 'stale_version' ? null : f.message });
+        if (moved) {
+          playMusicFor(f.view);
+          gameEvents.emit({ type: 'scene-enter', nodeId: f.view.state.currentNode, from, view: f.view, resumed: true });
+        }
+      } else {
+        set({ pending: false, error: (e as Error).message });
+      }
+    }
+  },
+
+  setPreference: async (prefs) => {
+    const { view } = get();
+    if (!view) return;
+    try {
+      const next = await api.preferences(view.runId, prefs);
+      // Only presentation changed. If the story moved meanwhile, keep the newer view.
+      if (get().view?.state.stateVersion !== next.state.stateVersion) return;
+      set({ view: next, savedRun: next });
+      playMusicFor(next);
+      gameEvents.emit({ type: 'mood-changed', view: next });
+    } catch (e) {
+      set({ error: (e as Error).message });
+    }
+  },
+
+  openJourney: async () => {
+    const { view } = get();
+    if (!view || view.status !== 'finished') return;
+    try {
+      const journey = await api.journey(view.runId);
+      set({ journey, screen: 'journey' });
+    } catch (e) {
+      set({ error: (e as Error).message });
+    }
+  },
+
+  replay: () => {
+    saveLocal(RUN_KEY, null);
+    audio.stopMusic(0.8);
+    gameEvents.emit({ type: 'run-reset' });
+    set({ view: null, savedRun: null, journey: null, screen: 'setup', feedback: null, error: null, journalOpen: false });
+  },
+
+  setPaused: (p) => {
+    set({ paused: p });
+    if (p) void audio.pause(); else void audio.resume();
+  },
+
+  setJournalOpen: (o) => set({ journalOpen: o }),
+
+  setSetting: (key, value) => {
+    const settings = { ...get().settings, [key]: value };
+    set({ settings });
+    saveLocal(SETTINGS_KEY, JSON.stringify(settings));
+    applyAudioSettings(settings);
+  },
+
+  clearError: () => set({ error: null }),
+}));
