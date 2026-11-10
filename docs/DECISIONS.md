@@ -81,6 +81,36 @@ frame and stalled the page in the grove. Removed; the grove now holds 60 fps (wo
 Rendering pauses when the tab is hidden. In development `?keepalive` drives the loop from a
 timer so behaviour can be inspected in a background pane. It is compiled out of production.
 
+## 2026-11-10 — Art pack replaces the upscaled concept crops
+A full set arrived mid-build: eight 1672x941 backgrounds with nothing baked in, four
+transparent character sprites, and a transparent title logo. Plates are now used at native
+resolution, characters are separate layers, and the hand-built SVG grove was retired.
+
+## 2026-11-10 — Characters live inside the plate
+Actor sprites are children of the plate container, placed in plate coordinates with feet
+anchors, a contact shadow, and a breathing idle. They therefore parallax, re-grade, relight,
+and bend under the shockwave together with the painting. Effect anchors such as the lantern
+are derived from where the traveler stands, not typed twice.
+
+## 2026-11-10 — A choice lands before the scene changes
+After the server commits a choice the client holds the old scene for about two seconds:
+the score vessel fills, the world reacts (moth freed, boards lit, crystal rising), and the
+new arrangement is queued. Only then does the paper fold to the next scene. Without the
+beat every consequence would have played over the wrong picture.
+
+## 2026-11-10 — One atlas, one pooled container
+Glow, sparks, note glyphs, runes, rings, and streaks share one canvas-drawn atlas, so every
+effect lives in a single ParticleContainer with no allocation while running.
+
+## 2026-11-10 — Fold transition from a snapshot
+The outgoing scene is rendered once to a texture, cut into eight strips, and each strip
+folds flat on alternating hinges with light swept along the fold. The next scene is already
+underneath. Reduced motion falls back to a crossfade.
+
+## 2026-11-10 — Engine modules reload the page in development
+Hot-swapping a module that owns GPU or audio singletons left two copies running and showed
+a stale scene. Those modules now trigger a full reload on edit.
+
 ---
 
 # Phase reports
@@ -135,3 +165,25 @@ directly; grove at 60 fps; calm and brave grades visibly different; keyboard pla
 screen. Higher-resolution source art would drop straight in through the art tool.
 **Debt:** phone layout is usable but not yet tuned (Phase 8). The painted title lettering
 on the cover is hidden on endings by a drawn cloud bank, which Phase 6's real clouds replace.
+
+## Phase 5 — VFX (with the art pack switch)
+**Built:** new art import (plates, sprites, logo, lights); character layer with shadows and
+idle motion; trapped and companion moth; animated title logo (revealed in light, masked
+shimmer); shared particle atlas; ambient emitters (fireflies, rising note glyphs, embers,
+motes, twinkling stars, shooting stars, light shafts); magic effects (note orbs with ribbon
+trails that burst at their peak, resonance shockwave with a screen-space distortion of the
+scenery, self-drawing rune circles, trust threads that stay faintly visible, aurora shader
+tied to resonance, choice impact with time-slow, flash, sparks, and camera push, hover
+sparks, meter sparks); a specific world reaction for every choice; three floor sigils at
+the bell; paper-fold scene transitions; the consequence beat; story text aligned to
+blueprint 2.1.
+**Verified in a browser:** title, setup, all five locations, all three endings, and the
+journey card looked at directly at 1440x900; phone size checked; fold captured mid-fold;
+CPU cost per frame 0.8 ms average and 5 ms worst through a choice, shockwave, and fold.
+148 server tests pass; production build passes.
+**Cut:** nothing from the list. Traveler and keeper each have one pose, so "playing" and
+"walking" are shown with effects and position, not new art.
+**Debt:** frame-rate figures in this phase are CPU timings taken with the dev keep-alive
+loop because the preview pane was throttling animation frames; a real 60 fps reading was
+taken in Phases 1 and 4 but not re-taken with all effects on. The aurora is deliberately
+subtle and may want more presence once the storm clouds exist.

@@ -38,6 +38,9 @@ function saveLocal(key: string, value: string | null) {
   try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
+/** How long the world shows a choice's consequence before the scene changes. */
+const CONSEQUENCE_MS = 2100;
+
 const FALLBACK_ARRANGEMENT: Record<NodeId, ArrangementId> = {
   S0: 'solo_bell', S1: 'bell_pad', S2: 'bell_pad', S3: 'full', S4: 'full',
   E_RESTORE: 'finale', E_REMIX: 'remix', E_QUIET: 'quiet',
@@ -55,6 +58,8 @@ interface GameStore {
   booted: boolean;
   soundMode: 'sound' | 'quiet' | null;
   view: RunView | null;
+  /** Scores as shown in the HUD. They update the moment a choice lands, a beat before the scene changes. */
+  hud: { trust: number; resonance: number };
   /** A saved run found at boot; offered as "Continue" on the title screen. */
   savedRun: RunView | null;
   journey: JourneyView | null;
@@ -92,6 +97,7 @@ export const useGame = create<GameStore>((set, get) => ({
   booted: false,
   soundMode: null,
   view: null,
+  hud: { trust: 0, resonance: 0 },
   savedRun: null,
   journey: null,
   pending: false,
@@ -127,7 +133,7 @@ export const useGame = create<GameStore>((set, get) => ({
       applyAudioSettings(get().settings);
       const saved = get().savedRun;
       if (resume && saved) {
-        set({ soundMode: mode, view: saved, screen: 'story', feedback: null, starting: false });
+        set({ soundMode: mode, view: saved, hud: { trust: saved.state.trust, resonance: saved.state.resonance }, screen: 'story', feedback: null, starting: false });
         playMusicFor(saved);
         gameEvents.emit({ type: 'scene-enter', nodeId: saved.state.currentNode, from: null, view: saved, resumed: true });
       } else {
@@ -148,7 +154,7 @@ export const useGame = create<GameStore>((set, get) => ({
       saveLocal(RUN_KEY, view.runId);
       audio.resetRun();
       gameEvents.emit({ type: 'run-reset' });
-      set({ view, savedRun: view, journey: null, screen: 'story', pending: false, feedback: null });
+      set({ view, hud: { trust: 0, resonance: 0 }, savedRun: view, journey: null, screen: 'story', pending: false, feedback: null });
       playMusicFor(view);
       gameEvents.emit({ type: 'scene-enter', nodeId: 'S0', from: null, view, resumed: false });
     } catch (e) {
@@ -164,19 +170,27 @@ export const useGame = create<GameStore>((set, get) => ({
     gameEvents.emit({ type: 'choice-confirmed', choice, nodeId: from, at });
     try {
       const next = await api.choose(view.runId, choice.id, view.state.stateVersion, newRequestId());
-      set({ view: next, savedRun: next, pending: false, feedback: next.feedback });
+      // The consequence lands first, in the scene where the choice was made: the score moves, the
+      // world reacts, the new arrangement is queued. Then, a beat later, the scene changes.
+      set({ savedRun: next, feedback: next.feedback, hud: { trust: next.state.trust, resonance: next.state.resonance } });
       playMusicFor(next);
       gameEvents.emit({
         type: 'choice-applied', choice, from, view: next,
         trustDelta: next.state.trust - view.state.trust, resonanceDelta: next.state.resonance - view.state.resonance,
       });
+      await new Promise((r) => setTimeout(r, get().settings.reducedMotion ? 250 : CONSEQUENCE_MS));
+      if (get().view?.runId !== view.runId) return; // the run was reset during the beat
+      set({ view: next, pending: false });
       gameEvents.emit({ type: 'scene-enter', nodeId: next.state.currentNode, from, view: next, resumed: false });
+      // The feedback ribbon has done its job once the new scene has settled. The journal keeps the record.
+      const shown = next.feedback;
+      window.setTimeout(() => { if (get().feedback === shown) set({ feedback: null }); }, 5200);
     } catch (e) {
       const f = e as ApiFailure;
       if (f instanceof ApiFailure && f.view) {
         // The server sent its latest truth (stale version, locked choice). Show that.
         const moved = f.view.state.stateVersion !== view.state.stateVersion;
-        set({ view: f.view, savedRun: f.view, pending: false, error: f.code === 'stale_version' ? null : f.message });
+        set({ view: f.view, savedRun: f.view, hud: { trust: f.view.state.trust, resonance: f.view.state.resonance }, pending: false, error: f.code === 'stale_version' ? null : f.message });
         if (moved) {
           playMusicFor(f.view);
           gameEvents.emit({ type: 'scene-enter', nodeId: f.view.state.currentNode, from, view: f.view, resumed: true });

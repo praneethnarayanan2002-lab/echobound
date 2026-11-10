@@ -1,15 +1,18 @@
-import { Assets, BlurFilter, ColorMatrixFilter, Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Assets, BlurFilter, ColorMatrixFilter, Container, Graphics, Sprite, type Filter, type Texture } from 'pixi.js';
 import type { Mood } from '../shared/music';
-import { makeGlowTexture } from '../vfx/textures';
 import { stage } from '../vfx/stage';
 import generatedLights from './lights.generated.json';
-import { MOOD_GRADE, PLATE_URL, SCENES, type Grade, type PlateId, type SceneConfig, type SceneId } from './scenes';
+import { ACTOR_ART, MOOD_GRADE, MOTH_ART, PLATE_URL, SCENES, actorPoint, type Actor, type ActorId, type Grade, type PlateId, type SceneConfig, type SceneId } from './scenes';
 
 const LIGHTS = generatedLights as unknown as Record<PlateId, [number, number, number][]>;
 const FADE_SECONDS = 0.9;
 const GRADE_SECONDS = 1.5;
 
 interface LightSprite { sprite: Sprite; base: number; phase: number; speed: number; size: number }
+interface ActorSprite { spec: Actor; sprite: Sprite; shadow: Graphics; shown: number; baseScale: number; phase: number }
+
+/** Story flags that decide who is standing in a scene. Presentation only. */
+export interface SceneFlags { keeperJoined: boolean; mothRescued: boolean; crystalBorrowed: boolean }
 
 /** One painted plate on screen: the image, its live lights, and its layout. */
 class PlateLayer {
@@ -17,6 +20,14 @@ class PlateLayer {
   readonly lights = new Container();
   readonly sprite: Sprite;
   readonly lightSprites: LightSprite[] = [];
+  readonly shafts: { sprite: Sprite; phase: number }[] = [];
+  readonly actors: ActorSprite[] = [];
+  readonly actorLayer = new Container();
+  /** The traveler's lantern: a real light that flickers and pulses with the music. */
+  lanternGlow: Sprite | null = null;
+  /** The moth where it is caught, before it is rescued. */
+  trappedMoth: Sprite | null = null;
+  mothTrapped = true;
   readonly titleMask: Graphics | null = null;
   readonly cfg: SceneConfig;
   readonly id: SceneId;
@@ -26,7 +37,7 @@ class PlateLayer {
   /** 0..1 multiplier on light strength, driven by effects (lanterns waking, windows igniting). */
   lightLevel = 1;
 
-  constructor(id: SceneId, texture: Texture, glowTex: Texture) {
+  constructor(id: SceneId, texture: Texture, glowTex: Texture, actorTex: Map<ActorId, Texture>, mothTex: Texture | null) {
     this.id = id;
     this.cfg = SCENES[id];
     this.sprite = new Sprite(texture);
@@ -44,6 +55,56 @@ class PlateLayer {
       this.lights.addChild(s);
       this.lightSprites.push({ sprite: s, base: Math.min(0.5, 0.16 + lr * 9), phase: Math.random() * 6.283, speed: 0.6 + Math.random() * 2.2, size });
     }
+    // Volumetric shafts: long soft beams from windows and lanterns, breathing slowly.
+    for (const [sx, sy, angle, length, width] of this.cfg.shafts) {
+      const s = new Sprite(glowTex);
+      s.anchor.set(0.5, 0.12);
+      s.position.set(sx * texture.width, sy * texture.height);
+      s.rotation = (angle * Math.PI) / 180;
+      s.scale.set((width * texture.height) / glowTex.width, (length * texture.height) / glowTex.height);
+      s.tint = 0xffe2a8;
+      this.lights.addChild(s);
+      this.shafts.push({ sprite: s, phase: Math.random() * 6.283 });
+    }
+    // Characters stand in the plate itself, so they parallax, re-grade, and relight with it.
+    for (const spec of this.cfg.cast) {
+      const tex = actorTex.get(spec.id);
+      if (!tex) continue;
+      const art = ACTOR_ART[spec.id];
+      const sp = new Sprite(tex);
+      sp.anchor.set(art.anchor[0], art.anchor[1]);
+      sp.position.set(spec.x * texture.width, spec.y * texture.height);
+      const baseScale = (spec.h * texture.height) / tex.height;
+      sp.scale.set(baseScale * (spec.flip ? -1 : 1), baseScale);
+      sp.alpha = 0;
+      // A soft contact shadow grounds the figure on the painted floor.
+      const shadow = new Graphics();
+      const sw = spec.h * texture.height * art.aspect * 0.42;
+      for (let k = 0; k < 4; k++) shadow.ellipse(0, 0, sw * (1 - k * 0.2), sw * 0.2 * (1 - k * 0.2)).fill({ color: 0x06051a, alpha: 0.16 });
+      shadow.position.set(spec.x * texture.width, spec.y * texture.height - spec.h * texture.height * 0.012);
+      shadow.alpha = 0;
+      this.actorLayer.addChild(shadow);
+      this.actorLayer.addChild(sp);
+      this.actors.push({ spec, sprite: sp, shadow, shown: 0, baseScale, phase: Math.random() * 6.283 });
+      if (spec.id === 'traveler') {
+        const [lx, ly] = actorPoint(spec, 'lantern');
+        const g = new Sprite(glowTex);
+        g.anchor.set(0.5);
+        g.position.set(lx * texture.width, ly * texture.height);
+        g.tint = 0xffc266;
+        this.lanternGlow = g;
+        this.lights.addChild(g);
+      }
+    }
+    if (this.cfg.mothTrap && mothTex) {
+      const m = new Sprite(mothTex);
+      m.anchor.set(0.45, 0.6);
+      m.position.set(this.cfg.mothTrap[0] * texture.width, this.cfg.mothTrap[1] * texture.height);
+      m.scale.set((0.075 * texture.height) / mothTex.height);
+      this.trappedMoth = m;
+      this.actorLayer.addChild(m);
+    }
+    this.box.addChild(this.actorLayer);
     this.box.addChild(this.lights);
 
     if (this.cfg.hideTitle) {
@@ -51,21 +112,23 @@ class PlateLayer {
       // lettering is buried under a soft bank of dark cloud.
       const g = new Graphics();
       const tw = texture.width, th = texture.height;
-      g.rect(tw * 0.02, th * 0.07, tw * 0.65, th * 0.32).fill({ color: 0x15143c, alpha: 0.93 });
-      for (let i = 0; i < 30; i++) {
-        const t = i / 29;
-        g.ellipse(tw * (0.03 + 0.64 * t), th * (0.21 + Math.sin(t * 11) * 0.06), tw * 0.1, th * 0.2).fill({ color: 0x1a1846, alpha: 0.5 });
+      // Two blocks follow the lettering's shape: the wide wordmark, then the narrower subtitle.
+      g.rect(-tw * 0.05, th * 0.02, tw * 0.72, th * 0.3).fill({ color: 0x15143c, alpha: 0.96 });
+      g.rect(tw * 0.1, th * 0.28, tw * 0.48, th * 0.13).fill({ color: 0x15143c, alpha: 0.96 });
+      for (let i = 0; i < 24; i++) {
+        const t = i / 23;
+        g.ellipse(tw * (0.0 + 0.66 * t), th * (0.2 + Math.sin(t * 11) * 0.05), tw * 0.09, th * 0.17).fill({ color: 0x1a1846, alpha: 0.5 });
       }
-      g.filters = [new BlurFilter({ strength: 30, quality: 4 })];
+      g.filters = [new BlurFilter({ strength: 20, quality: 4 })];
       this.titleMask = g;
       this.box.addChild(g);
     }
   }
 
-  layout(W: number, H: number, px: number, py: number, time: number, still: boolean, cx = 0.5, cy = 0.5) {
+  layout(W: number, H: number, px: number, py: number, time: number, still: boolean, cx = 0.5, cy = 0.5, kick = 0) {
     const tex = this.sprite.texture;
     const breathe = still ? 0 : Math.sin(time * 0.11) * 0.006;
-    const scale = Math.max(W / tex.width, H / tex.height) * this.cfg.zoom * (1.05 + breathe);
+    const scale = Math.max(W / tex.width, H / tex.height) * this.cfg.zoom * (1.05 + breathe + kick);
     const sw = tex.width * scale, sh = tex.height * scale;
     const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
     // The focus point is held at the center of the area the UI leaves clear.
@@ -82,12 +145,45 @@ class PlateLayer {
     this.x = x; this.y = y; this.w = sw; this.h = sh;
   }
 
+  /** Fade characters in or out by story flags, and keep them gently alive. */
+  animateCast(time: number, dt: number, flags: SceneFlags, still: boolean) {
+    for (const a of this.actors) {
+      const want = !a.spec.when || flags[a.spec.when] ? 1 : 0;
+      a.shown += (want - a.shown) * Math.min(1, dt * 2.4);
+      a.sprite.alpha = a.shown;
+      a.sprite.visible = a.shown > 0.01;
+      a.shadow.alpha = a.shown;
+      // Breathing: a slow, tiny rise and fall from the feet.
+      const breathe = still ? 0 : Math.sin(time * 1.5 + a.phase) * 0.007;
+      a.sprite.scale.y = a.baseScale * (1 + breathe);
+      a.sprite.position.y = a.spec.y * this.sprite.texture.height + (1 - a.shown) * 26;
+      a.sprite.rotation = still ? 0 : Math.sin(time * 0.8 + a.phase) * 0.006;
+    }
+    if (this.trappedMoth) {
+      const m = this.trappedMoth;
+      const want = this.mothTrapped ? 1 : 0;
+      m.alpha += (want - m.alpha) * Math.min(1, dt * 5);
+      m.visible = m.alpha > 0.01;
+      if (!still) {
+        // Struggling under the leaf: small jerks, a weak pulse of light.
+        m.rotation = Math.sin(time * 9) * 0.1 + Math.sin(time * 2.3) * 0.12;
+        m.scale.y = Math.abs(m.scale.x) * (0.8 + 0.2 * Math.abs(Math.sin(time * 14)));
+      }
+    }
+  }
+
   flicker(time: number, glow: number, energy: number) {
     const level = this.cfg.glow * glow * this.lightLevel;
+    if (this.lanternGlow) {
+      const f = 0.82 + 0.18 * Math.sin(time * 7.3) * Math.sin(time * 2.9 + 1);
+      this.lanternGlow.alpha = Math.min(1, 0.62 * f * glow * (1 + energy * 0.8));
+      this.lanternGlow.scale.set(((this.sprite.texture.height * 0.2) / this.lanternGlow.texture.width) * (1 + energy * 0.35));
+    }
     for (const l of this.lightSprites) {
       const f = 0.78 + 0.22 * Math.sin(time * l.speed + l.phase) * Math.sin(time * l.speed * 0.37 + l.phase * 2.1);
       l.sprite.alpha = Math.min(1, l.base * f * level * (1 + energy * 0.9));
     }
+    for (const sh of this.shafts) sh.sprite.alpha = (0.1 + 0.05 * Math.sin(time * 0.5 + sh.phase)) * Math.min(1.6, level) * (1 + energy * 0.5);
   }
 
   destroy() {
@@ -136,8 +232,16 @@ class Backdrop {
   /** Center of the screen area left clear by the UI, 0..1. The camera eases toward it. */
   clear = { x: 0.5, y: 0.5 };
   private clearNow = { x: 0.5, y: 0.5 };
+  /** Camera push: a small zoom kick that springs back. */
+  private kick = 0;
+  /** Called just before a scene swap so a transition can capture the outgoing picture. */
+  onBeforeSwap: ((from: SceneId, to: SceneId) => boolean) | null = null;
 
   private textures = new Map<PlateId, Texture>();
+  private actorTex = new Map<ActorId, Texture>();
+  mothTex: Texture | null = null;
+  /** Who is standing in the scene. Set from the committed story state. */
+  flags: SceneFlags = { keeperJoined: false, mothRescued: false, crystalBorrowed: false };
   private glowTex!: Texture;
   private outgoing: PlateLayer[] = [];
   private filter = new ColorMatrixFilter();
@@ -158,7 +262,11 @@ class Backdrop {
       const ids = Object.keys(PLATE_URL) as PlateId[];
       const loaded = await Promise.all(ids.map((id) => Assets.load<Texture>(PLATE_URL[id])));
       ids.forEach((id, i) => this.textures.set(id, loaded[i]));
-      this.glowTex = makeGlowTexture(96);
+      const actorIds = Object.keys(ACTOR_ART) as ActorId[];
+      const actors = await Promise.all(actorIds.map((id) => Assets.load<Texture>(ACTOR_ART[id].url)));
+      actorIds.forEach((id, i) => this.actorTex.set(id, actors[i]));
+      this.mothTex = await Assets.load<Texture>(MOTH_ART.url);
+      this.glowTex = stage.atlas[0];
       stage.bg.filters = [this.filter];
       window.addEventListener('pointermove', (e) => {
         this.target.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -176,13 +284,17 @@ class Backdrop {
     if (!this.ready) return;
     if (this.current?.id === id) return;
     const cfg = SCENES[id];
-    const layer = new PlateLayer(id, this.textures.get(cfg.plate)!, this.glowTex);
-    layer.alpha = instant || !this.current ? 1 : 0;
+    // A transition effect may take over the swap (it snapshots the old scene and reveals the new one).
+    const handled = !instant && this.current && this.onBeforeSwap ? this.onBeforeSwap(this.current.id, id) : false;
+    const layer = new PlateLayer(id, this.textures.get(cfg.plate)!, this.glowTex, this.actorTex, this.mothTex);
+    layer.mothTrapped = !this.flags.mothRescued;
+    layer.alpha = instant || handled || !this.current ? 1 : 0;
     layer.box.alpha = layer.alpha;
-    if (this.current) this.outgoing.push(this.current);
+    if (this.current) { if (handled) this.current.destroy(); else this.outgoing.push(this.current); }
     this.current = layer;
     stage.bg.addChild(layer.box);
-    this.retarget(instant || this.outgoing.length === 0);
+    this.retarget(instant || handled || this.outgoing.length === 0);
+    if (handled) layer.layout(stage.width, stage.height, this.pointer.x, this.pointer.y, stage.time, this.still, this.clearNow.x, this.clearNow.y, this.kick);
   }
 
   setMood(mood: Mood | null) {
@@ -202,6 +314,20 @@ class Backdrop {
     this.gradeT = instant ? 1 : 0;
     if (instant) this.grade = to;
   }
+
+  /** A brief camera push toward the scene. */
+  punch(amount = 0.03) { if (!this.still) this.kick = Math.max(this.kick, amount); }
+
+  /** Extra full-scene filters (the shockwave distortion) applied after the grade. */
+  setExtraFilters(list: Filter[]) {
+    stage.bg.filters = [this.filter, ...list];
+  }
+
+  /** Release the moth from where it is caught (the rescue). */
+  setMothTrapped(trapped: boolean) { if (this.current) this.current.mothTrapped = trapped; }
+
+  /** Scale every painted light in the current scene (lanterns waking, windows igniting). */
+  setLightLevel(level: number) { if (this.current) this.current.lightLevel = level; }
 
   /** Plate coordinates (0..1) of the current scene to screen pixels. */
   project(nx: number, ny: number): { x: number; y: number } {
@@ -238,7 +364,8 @@ class Backdrop {
     if (this.current) {
       const c = this.current;
       if (c.alpha < 1) { c.alpha = Math.min(1, c.alpha + dt / FADE_SECONDS); c.box.alpha = c.alpha; }
-      c.layout(W, H, px, py, time, this.still, cx, cy);
+      c.layout(W, H, px, py, time, this.still, cx, cy, this.kick);
+      c.animateCast(time, dt, this.flags, this.still);
       c.flicker(time, 1 + this.warmth * 0.5, this.energy);
     }
     for (let i = this.outgoing.length - 1; i >= 0; i--) {
@@ -246,6 +373,7 @@ class Backdrop {
       // Outgoing plates stay opaque underneath until the incoming one has fully faded in.
       if (this.current && this.current.alpha >= 1) { o.destroy(); this.outgoing.splice(i, 1); continue; }
       o.layout(W, H, px, py, time, this.still, cx, cy);
+      o.animateCast(time, dt, this.flags, this.still);
       o.flicker(time, 1, 0);
     }
 
@@ -263,7 +391,12 @@ class Backdrop {
       sat: g.sat * (1 - this.flash * 0.35), bright: g.bright * storm * flash,
     }) as typeof this.filter.matrix;
     this.energy *= Math.max(0, 1 - dt * 3.5);
+    this.kick *= Math.max(0, 1 - dt * 4.2);
   }
 }
 
 export const backdrop = new Backdrop();
+
+// These modules hold live singletons (GPU objects, audio nodes). A hot swap would leave two
+// copies running, so in development an edit reloads the page instead.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload());

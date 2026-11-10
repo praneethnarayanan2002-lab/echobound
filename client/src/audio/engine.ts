@@ -356,3 +356,7 @@ class AudioEngine {
 
 /** Module-level singleton: survives React StrictMode double-mounts and hot reloads of components. */
 export const audio = new AudioEngine();
+
+// These modules hold live singletons (GPU objects, audio nodes). A hot swap would leave two
+// copies running, so in development an edit reloads the page instead.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload());

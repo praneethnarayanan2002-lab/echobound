@@ -18,27 +18,27 @@ def _join(*parts: str) -> str:
 def _s0(s: StoryState) -> str:
     notes = MOTIFS[s.motifId]["notes"].replace(" → ", ", ")
     return _join(
-        "The last train leaves Lumen without a whistle. Steam rolls across the platform and thins,",
-        "and the station is quiet in a way that presses on your ears.",
-        "Above the town the clouds hang low and heavy. Thunder turns over inside them, and no echo answers.",
-        "A conductor waits beneath the dead station bell, holding a lantern that will not stay lit.",
-        "\"The great bell lost its last note,\" she says. \"Since then the storm takes every sound we make.\"",
-        f"She presses four small lights into your lantern. They chime once: {notes}.",
-        "\"Carry this to the tower, Keeper. Please.\"",
+        "The last train has left without a whistle, but the station lanterns are still lit.",
+        "A brass bell hangs above the platform, its clapper perfectly still.",
+        "Over the town the clouds sit low and heavy. Thunder turns over inside them, and no echo answers.",
+        "The conductor steps out of the waiting room with a ledger under his arm.",
+        "\"The great bell lost its last note,\" he says. \"Since then the storm takes every sound we make.\"",
+        f"He tips four small lights into your lantern. They chime once: {notes}.",
+        "\"Carry this up to the tower, Keeper, and find out why Lumen fell silent. Please.\"",
     )
 
 
 def _s1(s: StoryState) -> str:
     return _join(
-        "The path into the grove is roofed with leaves, and the first rain comes through them in slow, separate drops.",
-        "Lanterns hang from the branches, most of them dark.",
-        "Your motif hums in your hand, and the nearest mushrooms answer with a faint glow.",
+        "The path into the grove runs under wisteria, and the first rain comes through the leaves in slow, separate drops.",
+        "Your motif hums in your lantern, and the nearest blossoms answer with a faint glow.",
         "You keep hearing the conductor's words: the bell fell silent the night the town stopped listening to it."
         if s.askedAboutBell else "",
-        "Ahead, something small beats against a web of dead light strung between two trunks.",
+        "Beneath a low lantern, something small tugs at a wet leaf that has pinned it to the stone.",
         "It is a lantern moth, its glow nearly out.",
-        "Farther on, one lantern burns brighter than all the rest, steady as a held note, marking the way through.",
-        "The wind is rising. You cannot do both.",
+        "Farther along the path, one lamp burns brighter than the rest and answers your tune with a steady flicker.",
+        "The trees open toward the river, and either light could guide you there.",
+        "The wind is rising. You cannot follow both.",
     )
 
 
@@ -50,12 +50,12 @@ def _s2(s: StoryState) -> str:
     )
     return _join(
         opening,
-        "The storm is waiting. Rain drives sideways across a bridge of glass, and far below the river churns white.",
-        "Lightning shows you the far bank, then takes it away.",
-        "The bridge has forgotten the rhythm of footsteps; its planks flicker and drift apart.",
-        "When you play your motif, the gorge plays it back a moment late and slightly wrong.",
-        "A steady pulse might hold the glass together.",
-        "Or you could listen, and answer what the echo is trying to say.",
+        "The storm is waiting at the river. Rain drives sideways across a bridge of glass,",
+        "and lightning shows you the far bank, then takes it away.",
+        "The glass boards tremble without moving, as if they have forgotten the rhythm of footsteps.",
+        "You tap the railing once. It comes back twice: first from the bridge, then from the opposite bank,",
+        "a moment late and slightly wrong.",
+        "You could give the boards a steady beat to hold. Or you could listen, and answer what the echo is trying to say.",
     )
 
 
@@ -67,12 +67,12 @@ def _s3(s: StoryState) -> str:
     )
     return _join(
         opening,
-        "He lets you into a tower made of windows. Rain sheets down every pane,",
-        "and each lightning strike breaks into colors that slide across the floor.",
+        "He lets you into a tower of windows that hold the river in panes of blue glass.",
+        "Rain sheets down them, and each lightning strike breaks into colors that slide across the floor.",
         "The moth settles on his sleeve as if it has always known him." if s.mothRescued else "",
         "\"I have kept the bell's silence for a long time,\" he says. \"I am tired of keeping it alone.\"",
-        "Behind him, on a stand of brass rings, a crystal turns slowly and hums the note beneath your motif.",
-        "He would walk with you if you asked. The crystal would come if you took it.",
+        "He sets a small crystal in its cradle of brass rings on the workbench. It hums when you repeat your tune.",
+        "He would climb with you if you asked. The crystal would come if you took it.",
     )
 
 
@@ -84,7 +84,8 @@ def _s4(s: StoryState) -> str:
     )
     return _join(
         "The stair ends inside the storm's eye. Wind howls through the open arches,",
-        "and the great bell hangs above you, dark and enormous, waiting.",
+        "and the old bell waits above you in its ring of brass, dark and enormous.",
+        "The town below has gone still.",
         companion,
         "The moth circles the bell once and returns to you." if s.mothRescued else "",
         "Three sigils wake in the floor. One is amber, the shape of the old song.",
@@ -95,7 +96,7 @@ def _s4(s: StoryState) -> str:
 
 def _e_restore(s: StoryState) -> str:
     bridge = (
-        "On the bridge the glass planks ring in time with your pulse."
+        "On the bridge the glass boards ring in time with your pulse."
         if s.bridgeMethod == "pulse" else
         "From the gorge the echo answers, and this time it is right."
     )
@@ -106,13 +107,13 @@ def _e_restore(s: StoryState) -> str:
     )
     return _join(
         "Lightning finds the bell, and the bell remembers.",
-        "Its first note rolls out over Lumen, and your motif rides inside it, four small lights in one great sound.",
-        "The clouds tear open. Window after window catches with lamplight, down the hill and across the water.",
+        "Its first tone rolls down the valley, and inside the tune the town remembers you hear your own four notes.",
+        "The clouds tear open. Lamps answer from one street to the next, down the hill and across the water.",
         bridge,
         companion,
         "The moth climbs into the light until you lose it among the stars." if s.mothRescued else "",
         "Below, people come out into the wet streets and stand very still, listening.",
-        "The old song is home, and it carries your four notes inside it.",
+        "Lumen has its old song back, with room in it for something you brought.",
     )
 
 
@@ -128,32 +129,32 @@ def _e_remix(s: StoryState) -> str:
         "The crystal splits the lightning into a scale."
     )
     return _join(
-        "You do not ring the old note. You play your motif into the storm, and the storm shatters.",
-        "Thunder breaks into rhythm. Rain falls as colored fragments,",
-        "and each one that lands is a note the town has never heard. Roofs change color where they strike.",
+        "You begin with the tune you carried from the station, then leave a space where the old bell would have answered.",
+        "The storm shatters into it. Thunder breaks into rhythm, and rain falls as colored fragments,",
+        "each one a note the town has never heard.",
         bridge,
         companion,
         "The moth darts through the falling notes and scatters them." if s.mothRescued else "",
-        "The great bell hangs silent above you, and no one minds.",
-        "Lumen has a song again, and it is entirely new.",
+        "Down in the town, windows light in small groups, as if Lumen is learning the words.",
+        "The old bell hangs silent above you, and no one minds.",
     )
 
 
 def _e_quiet(s: StoryState) -> str:
     companion = (
-        "The keeper sits beside you on the stair and says nothing, which is exactly right."
+        "The keeper sits beside you on the bench and says nothing, which is exactly right."
         if s.keeperJoined else
         "You set the crystal on the sill, where it catches the first light without a sound."
     )
     return _join(
-        "You lower your lantern and let the bell rest. The wind hears it first and dies away.",
+        "You lower your lantern and leave the bell still. The wind hears it first and dies away.",
         "The rain thins to single drops, each one landing with its own small sound.",
         "The clouds part on a pale, soft dawn.",
-        "Below, a door opens. A kettle starts. Someone sweeps a step.",
+        "As daylight reaches the rooftops, a shutter opens. Leaves brush a sill. Water touches the stones below.",
         companion,
         "The moth folds its wings on your shoulder and dims to an ember." if s.mothRescued else "",
-        "Your motif is still there if you listen: four notes, very quiet,",
-        "in the things the town does every morning.",
+        "The town has not lost its voice.",
+        "For the first time in a long while, it can hear its smaller sounds, and your four notes are among them.",
     )
 
 
@@ -221,14 +222,14 @@ def build_scene(state: StoryState) -> SceneView:
 _JOURNAL_LINES = {
     "accept_request": "At the Silent Station you accepted the conductor's request and received the motif.",
     "ask_then_accept": "At the Silent Station you asked about the bell. It fell silent the night the town stopped listening. Then you accepted the motif.",
-    "rescue_moth": "In the Lantern Grove you freed the lantern moth. It travels with you now.",
+    "rescue_moth": "In the Lantern Grove you lifted the leaf and freed the lantern moth. It travels with you now.",
     "follow_lantern": "In the Lantern Grove you followed the strongest lantern, and the others woke behind you.",
     "steady_pulse": "On the Echo Bridge you played a steady pulse and the glass held.",
     "answer_echo": "On the Echo Bridge you listened to the gorge and answered its echo.",
     "ask_keeper": "In the Glass Tower you asked the keeper to join you. He said yes.",
     "borrow_crystal": "In the Glass Tower you borrowed the resonance crystal.",
     "restore": "At the Heart of the Bell you restored the remembered song.",
-    "remix": "At the Heart of the Bell you made a song no one had heard.",
+    "remix": "At the Heart of the Bell you gave Lumen a new town song.",
     "quiet": "At the Heart of the Bell you let the bell rest.",
 }
 

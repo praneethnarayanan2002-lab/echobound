@@ -1,7 +1,7 @@
-import { Application, Container } from 'pixi.js';
+import { Application, Container, type Texture } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { ParticlePool } from './particles';
-import { makeGlowTexture } from './textures';
+import { buildAtlas } from './atlas';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
@@ -22,6 +22,19 @@ class VfxStage {
   /** Unfiltered layer drawn above fx (crisp cores, debug). */
   top = new Container();
   glow!: ParticlePool;
+  atlas: Texture[] = [];
+  /** Sits between the plates and the effects; scene transitions draw here. */
+  mid = new Container();
+  /** 1 = real time. Dropped briefly for the time-slow on a confirmed choice. */
+  timeScale = 1;
+  /** Global particle density multiplier, lowered by the quality tiers. */
+  density = 1;
+  private freeze = 0;
+  private shakeAmp = 0;
+  /** Set by the reduced-motion setting: no shake, no time-slow. */
+  calm = false;
+  /** True when the dev-only `?keepalive` loop is driving a hidden tab. */
+  keepAlive = false;
   bloom!: AdvancedBloomFilter;
 
   time = 0;
@@ -63,29 +76,32 @@ class VfxStage {
       app.canvas.style.pointerEvents = 'none';
       parent.appendChild(app.canvas);
 
-      this.glow = new ParticlePool(makeGlowTexture(64), capacity);
+      this.atlas = buildAtlas();
+      this.glow = new ParticlePool(this.atlas, capacity);
       this.fx.addChild(this.glow.container);
       this.bloom = new AdvancedBloomFilter({ threshold: 0.35, bloomScale: 1.1, brightness: 1.0, blur: 6, quality: 4 });
       this.fx.filters = [this.bloom];
       // A filter area equal to the screen avoids recomputing bounds for thousands of particles.
       this.fx.filterArea = app.screen;
-      app.stage.addChild(this.bg, this.fx, this.top);
+      app.stage.addChild(this.bg, this.mid, this.fx, this.top);
 
       app.ticker.add((ticker) => this.frame(ticker.elapsedMS));
       // Rendering pauses while the tab is hidden. In development, `?keepalive` keeps the loop
       // running from a timer instead, so behaviour can be inspected in a background pane.
       const keepAlive = import.meta.env.DEV && new URLSearchParams(window.location.search).has('keepalive');
+      this.keepAlive = keepAlive;
       let timer: number | null = null;
+      void timer;
       const onVisibility = () => {
-        if (!this.app) return;
-        if (timer !== null) { window.clearInterval(timer); timer = null; }
-        if (document.hidden) {
-          this.app.ticker.stop();
-          if (keepAlive) timer = window.setInterval(() => this.app?.ticker.update(performance.now()), 16);
-        } else { this.acc = 0; this.app.ticker.start(); }
+        if (!this.app || keepAlive) return;
+        if (document.hidden) this.app.ticker.stop(); else { this.acc = 0; this.app.ticker.start(); }
       };
       document.addEventListener('visibilitychange', onVisibility);
-      if (document.hidden) onVisibility();
+      if (keepAlive) {
+        // Browsers throttle animation frames in hidden or covered panes. Drive the loop from a timer.
+        app.ticker.stop();
+        timer = window.setInterval(() => this.app?.ticker.update(performance.now()), 16);
+      } else if (document.hidden) onVisibility();
       this.ready = true;
     })();
     return this.initPromise;
@@ -96,6 +112,19 @@ class VfxStage {
 
   onStep(fn: StepFn): () => void { this.steppers.add(fn); return () => this.steppers.delete(fn); }
   onRender(fn: RenderFn): () => void { this.renderers.add(fn); return () => this.renderers.delete(fn); }
+
+  /** Freeze the simulation for a few frames (anticipation and impact). */
+  hitPause(ms: number) { if (!this.calm) this.freeze = Math.max(this.freeze, ms); }
+
+  /** Screen shake, used sparingly. Amplitude in pixels; decays in about half a second. */
+  shake(px: number) { if (!this.calm) this.shakeAmp = Math.max(this.shakeAmp, px); }
+
+  /** Ease the simulation clock down and back (the brief time-slow on a confirmed choice). */
+  slowMo(scale: number, ms: number) {
+    if (this.calm) return;
+    this.timeScale = scale;
+    window.setTimeout(() => { this.timeScale = 1; }, ms);
+  }
 
   setBloom(enabled: boolean) {
     this.fx.filters = enabled ? [this.bloom] : [];
@@ -109,7 +138,15 @@ class VfxStage {
     if (this.worstAcc >= 2000) { this.worstMs = this.worstCur; this.worstCur = 0; this.worstAcc = 0; }
     if (this.fpsAcc >= 500) { this.fps = (this.fpsFrames * 1000) / this.fpsAcc; this.fpsAcc = 0; this.fpsFrames = 0; }
 
-    this.acc += ms / 1000;
+    // Hit-pause: a few frames of stillness on a big moment. Rendering continues.
+    if (this.freeze > 0) { this.freeze -= ms; }
+    else this.acc += (ms / 1000) * this.timeScale;
+    if (this.app) {
+      if (this.shakeAmp > 0.2 && !this.calm) {
+        this.app.stage.position.set((Math.random() - 0.5) * this.shakeAmp, (Math.random() - 0.5) * this.shakeAmp);
+        this.shakeAmp *= Math.pow(0.0015, ms / 1000);
+      } else if (this.shakeAmp !== 0) { this.shakeAmp = 0; this.app.stage.position.set(0, 0); }
+    }
     let steps = 0;
     while (this.acc >= STEP && steps < MAX_STEPS) {
       this.time += STEP;
@@ -126,3 +163,7 @@ class VfxStage {
 }
 
 export const stage = new VfxStage();
+
+// These modules hold live singletons (GPU objects, audio nodes). A hot swap would leave two
+// copies running, so in development an edit reloads the page instead.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload());

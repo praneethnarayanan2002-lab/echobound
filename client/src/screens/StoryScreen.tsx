@@ -16,6 +16,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
   const view = useGame((s) => s.view)!;
   const pending = useGame((s) => s.pending);
   const feedback = useGame((s) => s.feedback);
+  const hud = useGame((s) => s.hud);
   const paused = useGame((s) => s.paused);
   const journalOpen = useGame((s) => s.journalOpen);
   const soundMode = useGame((s) => s.soundMode);
@@ -70,8 +71,8 @@ export function StoryScreen({ tall }: { tall: boolean }) {
     <div className={`screen story-screen panel-${panelSide} node-${scene.nodeId} mood-${state.mood} ${peek ? 'peek' : ''} ${scene.isEnding ? 'is-ending' : ''}`}>
       <header className="top-bar">
         <div className="hud" aria-label="Progress">
-          <Meter label="Trust" value={state.trust} kind="trust" />
-          <Meter label="Resonance" value={state.resonance} kind="resonance" />
+          <Meter label="Trust" value={hud.trust} kind="trust" />
+          <Meter label="Resonance" value={hud.resonance} kind="resonance" />
         </div>
         <Banner title={scene.title} kicker={`Scene ${scene.sceneNumber} of ${scene.totalScenes}`} animateKey={sceneKey} />
         <nav className="top-actions" aria-label="Game">

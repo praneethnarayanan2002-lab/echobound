@@ -8,6 +8,7 @@ export type GameEvent =
   | { type: 'scene-enter'; nodeId: NodeId; from: NodeId | null; view: RunView; resumed: boolean }
   | { type: 'mood-changed'; view: RunView }
   | { type: 'motif-preview'; motifId: string }
+  | { type: 'motif-chosen'; motifId: string }
   | { type: 'run-reset' };
 
 export const gameEvents = new Emitter<GameEvent>();

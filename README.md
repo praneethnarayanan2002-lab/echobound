@@ -78,19 +78,21 @@ docs/        DECISIONS.md, listening notes
 
 ## Art
 
-The scenes are painted plates made from the blueprint's concept art, with live light,
-weather, and effects rendered over them. The prepared plates are committed in
-`client/public/art/`. To rebuild them from the source images:
+Every scene is a painted background from the Echobound art pack (`../Echobound_Art`): one
+plate per story node, transparent character sprites, and the title logo. Light, weather,
+characters, and effects are drawn live over the plates. The imported files are committed in
+`client/public/art/`. To re-import after the art pack changes:
 
 ```bash
 source .venv/bin/activate
 pip install -r tools/requirements-art.txt
-python tools/prepare_art.py            # reads ../assets/echobound by default
+python tools/prepare_art.py            # reads ../Echobound_Art by default
 ```
 
-The tool crops each scene out of the concept boards, upscales it, detects the painted
-lanterns and lit windows (so the game can flicker real light exactly on top of them),
-and writes `client/src/scene/lights.generated.json`.
+The tool copies the plates and sprites, makes 960px versions for cards, detects the painted
+lanterns and lit windows (so the game can flicker real light exactly on top of them), and
+writes `client/src/scene/lights.generated.json`. Where characters stand, where the camera
+looks, and every effect anchor are in `client/src/scene/scenes.ts`.
 
 ## Debug overlay
 
@@ -106,15 +108,23 @@ Where the blueprint was ambiguous the simpler option was chosen. Each is listed 
 - **Motif continuity check.** "Preserve the motif's pitch order in the lead phrase" is
   implemented as: the bell track's notes, in time order, must contain the four motif
   pitches as a subsequence.
-- **The keeper is "he".** The blueprint's sample prose says "she", but its Glass Tower
-  artwork shows an older bearded man. The words now match the picture.
-- **Scenery is painted, not vector.** The master prompt asked for inline SVG scenery. On
-  review the concept art was chosen as the visual target, so plates are painted images on
-  the WebGL canvas; SVG is used for the crisp foreground silhouettes and the Lantern Grove,
-  which has no concept panel of its own.
-- **Story panel placement.** The panel sits in a left column on wide screens so the full
-  height of each painting stays visible; the bell chamber uses a bottom panel so its three
-  choices sit under the three painted vistas. Phones always use a bottom sheet.
+- **The keeper and the conductor are "he".** The blueprint's sample prose says "she" for the
+  keeper, but the character art shows both as older bearded men. The words match the pictures.
+- **Scene prose follows the level atlas.** Blueprint 2.1 adds short scene copy per location.
+  The authored 80-120 word scenes keep those details (the still clapper, the leaf pinning
+  the moth, the tap that comes back twice, the crystal on the workbench) and add the storm.
+- **The moth is a companion only after it is rescued**, as the art notes require. Before
+  that the cursor carries only a faint wisp of light. The master prompt's "glows brighter
+  if rescued" is read as: it appears, bright, once rescued.
+- **The "strongest lantern" is the one at the bridge head**, not the arch lantern the atlas
+  hints at, because the story panel covers the arch on wide screens. Following it lights
+  the lamps away across the bridge.
+- **Scenery is painted, not vector.** The master prompt asked for inline SVG scenery. The
+  painted art pack is the visual target, so plates are images on the WebGL canvas; SVG is
+  used only for the crisp foreground leaf silhouettes that give parallax depth.
+- **Story panel placement.** The panel sits in a left column on wide screens (the art keeps
+  its landmarks center and right) so the full height of each painting stays visible. Phones
+  put the scene above and the text below.
 - **Simultaneous voices.** Counted as overlapping note intervals across all tracks,
   one voice per pitch in a chord.
 

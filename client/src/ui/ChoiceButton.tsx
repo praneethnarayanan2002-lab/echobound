@@ -1,4 +1,6 @@
 import type { ChoiceView } from '../state/types';
+import { choiceColor } from '../vfx/director';
+import { hoverSparks } from '../vfx/magic';
 
 const ICON: Record<string, string> = {
   accept_request: '✦', ask_then_accept: '❖', rescue_moth: '♥', follow_lantern: '◈', steady_pulse: '◈',
@@ -19,6 +21,11 @@ export function ChoiceButton({ choice, index, disabled, onChoose }: {
       aria-disabled={choice.locked || disabled}
       aria-describedby={descId}
       data-choice={choice.id}
+      onPointerEnter={(e) => {
+        if (choice.locked || disabled) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        hoverSparks(r.left + r.width / 2, r.top + 4, choiceColor(choice));
+      }}
       onClick={(e) => {
         if (choice.locked) return;
         const r = e.currentTarget.getBoundingClientRect();

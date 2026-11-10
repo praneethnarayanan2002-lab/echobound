@@ -1,7 +1,8 @@
-"""Turn the blueprint's concept art into game-ready plates and UI art.
+"""Import the Echobound art pack into the game: scene plates, character sprites, the
+title logo, and the detected light positions.
 
 Run from the echobound/ folder with the venv's Python:
-    .venv/bin/python tools/prepare_art.py [path/to/assets/echobound]
+    .venv/bin/python tools/prepare_art.py [path/to/Echobound_Art]
 
 Dev-only tool. Needs Pillow (`pip install -r tools/requirements-art.txt`).
 Outputs WebP files into client/public/art/. Safe to re-run.
@@ -13,37 +14,40 @@ from pathlib import Path
 
 import json
 
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "assets" / "echobound"
+# The website art pack: one painted background per story node, character sprites, the title logo.
+ART = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "Echobound_Art"
+# The original concept boards: the cover painting and the small UI illustrations.
+LEGACY = ROOT.parent / "assets" / "echobound"
 OUT = ROOT / "client" / "public" / "art"
 
-# Scene panels inside world.png, cropped above the baked-in label plaques.
-PANELS = {
-    "station": (0, 0, 830, 412),
-    "bridge": (836, 0, 1672, 412),
-    "tower": (0, 472, 830, 884),
-    "bell": (836, 472, 1672, 884),
+# Game plate id -> file name in the art pack.
+PLATES = {
+    "station": "silent-station",
+    "grove": "lantern-grove",
+    "bridge": "echo-bridge",
+    "tower": "glass-tower",
+    "bell": "heart-of-the-bell",
+    "restore": "the-remembered-song",
+    "remix": "a-song-no-one-has-heard",
+    "quiet": "the-gentle-morning",
 }
 
-# Small UI illustrations inside gameplay-v2.png (x0, y0, x1, y1).
+CHARACTERS = {
+    "char_traveler": "traveler",
+    "char_conductor": "station-conductor",
+    "char_keeper": "tower-keeper",
+    "char_moth": "lantern-moth",
+}
+
+# Small UI illustrations inside the original gameplay concept board (x0, y0, x1, y1).
 UI_ART = {
     "card_little_lantern": (40, 500, 190, 680),
     "card_night_window": (212, 500, 362, 680),
     "card_river_letter": (384, 500, 534, 680),
-    "journey_dawn": (1122, 150, 1654, 470),
-    "mile_grove": (1144, 540, 1290, 706),
-    "mile_bridge": (1312, 540, 1462, 706),
-    "mile_tower": (1484, 540, 1632, 706),
 }
-
-
-def upscale(img: Image.Image, factor: float) -> Image.Image:
-    """Lanczos upscale with a light unsharp pass. Painted art tolerates this well."""
-    w, h = img.size
-    big = img.resize((round(w * factor), round(h * factor)), Image.LANCZOS)
-    return big.filter(ImageFilter.UnsharpMask(radius=1.6, percent=55, threshold=2))
 
 
 def save(img: Image.Image, name: str, quality: int = 86) -> None:
@@ -96,28 +100,31 @@ def detect_lights(img: Image.Image, exclude: tuple[float, float, float, float] |
 
 def main() -> None:
     lights: dict[str, list[list[float]]] = {}
-    world = Image.open(SRC / "world.png").convert("RGB")
-    for name, box in PANELS.items():
-        plate = upscale(world.crop(box), 2.0)
-        save(plate, name)
-        lights[name] = detect_lights(plate)
 
-    cover = Image.open(SRC / "cover.png").convert("RGB")
+    # Scene plates are used at native resolution; a 960px copy serves cards and thumbnails.
+    for plate, name in PLATES.items():
+        img = Image.open(ART / f"{name}.webp").convert("RGB")
+        save(img, plate, quality=88)
+        save(img.resize((960, round(960 * img.size[1] / img.size[0])), Image.LANCZOS), f"{plate}-960", quality=82)
+        lights[plate] = detect_lights(img)
+
+    cover_src = ART / "echobound-cover.png"
+    cover = Image.open(cover_src if cover_src.exists() else LEGACY / "cover.png").convert("RGB")
     save(cover, "cover", quality=90)
     # The painted title lettering is cream too; it is not a light source.
     lights["cover"] = detect_lights(cover, exclude=(0.03, 0.06, 0.66, 0.38), limit=150)
 
-    # Lantern Grove has no panel of its own. Its far backdrop is a soft enlargement of the
-    # cover's dusk sky and treeline; the grove itself is crisp silhouette layers in front.
-    grove = cover.crop((0, 300, 300, 500)).resize((1620, 1080), Image.LANCZOS).filter(ImageFilter.GaussianBlur(10))
-    grove = ImageEnhance.Color(grove).enhance(1.15)
-    save(grove, "grove_back", quality=80)
+    # Character sprites and the title logo keep their transparency.
+    for out_name, name in CHARACTERS.items():
+        save(Image.open(ART / "characters" / f"{name}.webp").convert("RGBA"), out_name, quality=92)
+    title = Image.open(ART / "echobound-title.png").convert("RGBA")
+    title = title.crop(title.getbbox())
+    save(title.resize((1600, round(1600 * title.size[1] / title.size[0])), Image.LANCZOS), "title", quality=92)
 
-    ui = Image.open(SRC / "gameplay-v2.png").convert("RGB")
+    ui = Image.open(LEGACY / "gameplay-v2.png").convert("RGB")
     for name, box in UI_ART.items():
         save(ui.crop(box), name, quality=92)
 
-    lights["grove_back"] = []
     target = ROOT / "client" / "src" / "scene" / "lights.generated.json"
     target.write_text(json.dumps(lights, separators=(",", ":")) + "\n")
     print("lights:", {k: len(v) for k, v in lights.items()}, "->", target.relative_to(ROOT))

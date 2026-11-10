@@ -4,13 +4,14 @@ import type { NodeId } from '../state/types';
 /**
  * Data-driven scenes. Everything a scene shows is described here so it can be tuned
  * without touching engine code: which painted plate, where the camera looks, how it is
- * graded, and the named anchor points that effects and audio-reactive visuals attach to.
- * All coordinates are 0..1 within the plate image.
+ * graded, who stands in it, and the named anchor points that effects and audio-reactive
+ * visuals attach to. All coordinates are 0..1 within the plate image.
  */
 
-export type PlateId = 'cover' | 'station' | 'grove_back' | 'bridge' | 'tower' | 'bell';
+export type PlateId = 'cover' | 'station' | 'grove' | 'bridge' | 'tower' | 'bell' | 'restore' | 'remix' | 'quiet';
 export type SceneId = 'title' | 'titleTall' | 'setup' | 'journey' | NodeId;
-export type ForegroundKind = 'none' | 'leaves' | 'station' | 'grove' | 'bridge' | 'tower' | 'bell' | 'town';
+export type ForegroundKind = 'none' | 'leaves' | 'boughs';
+export type ActorId = 'traveler' | 'conductor' | 'keeper';
 
 export interface Grade {
   /** Per-channel gain */
@@ -21,9 +22,36 @@ export interface Grade {
   bright: number;
 }
 
+/** Always-running ambience, tuned per scene. Counts are steady-state; rates are per second. */
+export interface Ambient {
+  fireflies: number;
+  glyphs: number;
+  embers: number;
+  motes: number;
+  stars: number;
+  /** Sky rectangle in plate coordinates [x0, y0, x1, y1] for stars and shooting stars */
+  sky: [number, number, number, number] | null;
+  shooting: boolean;
+  /** Aurora brightness before resonance is added */
+  aurora: number;
+}
+
+/** A volumetric light shaft in plate coordinates: [x, y, angleDegrees, length, width] (length/width as fractions of plate height). */
+export type Shaft = [number, number, number, number, number];
+
+/** A character sprite standing in the scene. x, y is where the feet are; h is height as a fraction of plate height. */
+export interface Actor {
+  id: ActorId;
+  x: number; y: number; h: number;
+  /** Mirror the sprite so it faces right */
+  flip?: boolean;
+  /** Only present when this story flag is true. Default: always. */
+  when?: 'keeperJoined';
+}
+
 export interface SceneConfig {
   plate: PlateId;
-  /** Point of the plate kept nearest the screen center */
+  /** Point of the plate kept nearest the center of the clear screen area */
   focus: [number, number];
   /** 1 = cover fit */
   zoom: number;
@@ -31,15 +59,38 @@ export interface SceneConfig {
   grade: Grade;
   /** Strength of the live glow laid over painted lanterns and windows */
   glow: number;
-  /** Dark gradient that buries the painted title lettering on the cover plate */
+  /** Dark cloud that buries the painted title lettering on the cover plate */
   hideTitle: boolean;
   foreground: ForegroundKind;
   /** Where the story panel sits on wide screens. The camera keeps the subject clear of it. */
   panel: 'left' | 'bottom';
   anchors: Record<string, [number, number]>;
+  ambient: Ambient;
+  shafts: Shaft[];
+  cast: Actor[];
+  /** Where the lantern moth is caught, in the one scene where it can be rescued. */
+  mothTrap?: [number, number];
 }
 
 const NEUTRAL: Grade = { r: 1, g: 1, b: 1, sat: 1, bright: 1 };
+export const PLATE_ASPECT = 1672 / 941;
+
+/** Sprite geometry: width/height, where the feet are (anchor), and named points, all as fractions of the sprite. */
+export const ACTOR_ART: Record<ActorId, { url: string; aspect: number; anchor: [number, number]; points: Record<string, [number, number]> }> = {
+  traveler: { url: '/art/char_traveler.webp', aspect: 583 / 720, anchor: [0.36, 0.982], points: { lantern: [0.137, 0.545], head: [0.36, 0.14], heart: [0.4, 0.42] } },
+  conductor: { url: '/art/char_conductor.webp', aspect: 517 / 720, anchor: [0.46, 0.99], points: { hand: [0.1, 0.32], head: [0.5, 0.12], heart: [0.5, 0.42] } },
+  keeper: { url: '/art/char_keeper.webp', aspect: 480 / 720, anchor: [0.48, 1.0], points: { fork: [0.29, 0.2], head: [0.44, 0.12], heart: [0.46, 0.4] } },
+};
+export const MOTH_ART = { url: '/art/char_moth.webp', aspect: 720 / 480 };
+
+/** Plate position of a named point on an actor (accounts for scale and mirroring). */
+export function actorPoint(a: Actor, point: string): [number, number] {
+  const art = ACTOR_ART[a.id];
+  const p = art.points[point] ?? art.anchor;
+  const w = (a.h * art.aspect) / PLATE_ASPECT;
+  const dx = (p[0] - art.anchor[0]) * w * (a.flip ? -1 : 1);
+  return [a.x + dx, a.y + (p[1] - art.anchor[1]) * a.h];
+}
 
 /** Mood re-grades the whole scene: calm teal/blue, mysterious indigo/violet, brave amber/coral, hopeful gold/rose. */
 export const MOOD_GRADE: Record<Mood, Grade> = {
@@ -54,76 +105,126 @@ const COVER_ANCHORS: Record<string, [number, number]> = {
   note0: [0.425, 0.547], note1: [0.502, 0.48], note2: [0.608, 0.398], note3: [0.683, 0.333],
   titleLeft: [0.07, 0.2], titleRight: [0.64, 0.2], tower: [0.8, 0.3], water: [0.6, 0.9],
 };
+const NO_AMBIENT: Ambient = { fireflies: 0, glyphs: 0, embers: 0, motes: 0, stars: 0, sky: null, shooting: false, aurora: 0 };
+
+type Draft = Omit<SceneConfig, 'blur' | 'zoom' | 'grade' | 'glow' | 'hideTitle' | 'panel' | 'shafts' | 'cast' | 'foreground'> & Partial<SceneConfig>;
+
+/** Fill defaults and derive the anchors that come from where the characters stand. */
+function scene(d: Draft): SceneConfig {
+  const cfg: SceneConfig = { zoom: 1, blur: 0, grade: NEUTRAL, glow: 1, hideTitle: false, foreground: 'leaves', panel: 'left', shafts: [], cast: [], ...d };
+  const anchors = { ...cfg.anchors };
+  for (const a of cfg.cast) {
+    if (a.id === 'traveler') {
+      anchors.lantern = actorPoint(a, 'lantern');
+      anchors.traveler = actorPoint(a, 'heart');
+      anchors.action = [a.x, a.y];
+    } else if (!a.when) {
+      anchors.npc = actorPoint(a, a.id === 'keeper' ? 'fork' : 'hand');
+      anchors.npcHeart = actorPoint(a, 'heart');
+    } else {
+      anchors.companion = actorPoint(a, 'fork');
+    }
+  }
+  return { ...cfg, anchors };
+}
 
 export const SCENES: Record<SceneId, SceneConfig> = {
-  title: {
-    plate: 'cover', focus: [0.44, 0.45], zoom: 1, blur: 0, grade: NEUTRAL, glow: 1, hideTitle: false,
-    foreground: 'leaves', panel: 'bottom', anchors: COVER_ANCHORS,
-  },
+  title: scene({
+    plate: 'cover', focus: [0.5, 0.45], hideTitle: true, panel: 'bottom', anchors: COVER_ANCHORS,
+    ambient: { fireflies: 26, glyphs: 0.3, embers: 1, motes: 18, stars: 46, sky: [0, 0, 1, 0.34], shooting: true, aurora: 0.1 },
+  }),
   // Narrow screens cannot show the painted lettering, so the camera looks at the bell tower instead.
-  titleTall: {
-    plate: 'cover', focus: [0.8, 0.45], zoom: 1, blur: 0, grade: NEUTRAL, glow: 1, hideTitle: true,
-    foreground: 'leaves', panel: 'bottom', anchors: COVER_ANCHORS,
-  },
-  setup: {
-    plate: 'station', focus: [0.5, 0.45], zoom: 1.05, blur: 7, grade: { r: 0.62, g: 0.6, b: 0.78, sat: 0.9, bright: 0.72 }, glow: 0.6,
-    hideTitle: false, foreground: 'none', panel: 'bottom', anchors: { lantern: [0.5, 0.74], orb0: [0.25, 0.4], orb1: [0.5, 0.4], orb2: [0.75, 0.4] },
-  },
-  journey: {
-    plate: 'cover', focus: [0.75, 0.5], zoom: 1.2, blur: 9, grade: { r: 0.8, g: 0.74, b: 0.8, sat: 0.85, bright: 0.6 }, glow: 0.5,
-    hideTitle: true, foreground: 'none', panel: 'bottom', anchors: COVER_ANCHORS,
-  },
-  S0: {
-    plate: 'station', focus: [0.5, 0.5], zoom: 1, blur: 0, grade: NEUTRAL, glow: 1, hideTitle: false, foreground: 'station', panel: 'left',
+  titleTall: scene({
+    plate: 'cover', focus: [0.8, 0.45], hideTitle: true, panel: 'bottom', anchors: COVER_ANCHORS,
+    ambient: { fireflies: 20, glyphs: 0.3, embers: 1, motes: 14, stars: 30, sky: [0.5, 0, 1, 0.2], shooting: true, aurora: 0.1 },
+  }),
+  setup: scene({
+    plate: 'station', focus: [0.5, 0.45], zoom: 1.05, blur: 7, grade: { r: 0.66, g: 0.64, b: 0.82, sat: 0.9, bright: 0.74 }, glow: 0.6,
+    foreground: 'none', panel: 'bottom', anchors: { lantern: [0.5, 0.8] },
+    ambient: { fireflies: 16, glyphs: 0, embers: 0, motes: 22, stars: 0, sky: null, shooting: false, aurora: 0 },
+  }),
+  journey: scene({
+    plate: 'quiet', focus: [0.5, 0.5], zoom: 1.05, blur: 9, grade: { r: 0.72, g: 0.68, b: 0.8, sat: 0.9, bright: 0.62 }, glow: 0.5,
+    foreground: 'none', panel: 'bottom', anchors: { lantern: [0.5, 0.8] },
+    ambient: { ...NO_AMBIENT, fireflies: 12, glyphs: 0.2, motes: 18 },
+  }),
+
+  S0: scene({
+    plate: 'station', focus: [0.58, 0.5],
+    cast: [{ id: 'conductor', x: 0.455, y: 0.86, h: 0.4, flip: true }, { id: 'traveler', x: 0.63, y: 0.92, h: 0.38 }],
     anchors: {
-      lantern: [0.53, 0.807], moth: [0.427, 0.538], bell: [0.395, 0.2], sun: [0.66, 0.392], tracks: [0.78, 0.86],
-      lamp0: [0.311, 0.434], lamp1: [0.577, 0.482], lamp2: [0.604, 0.585], deadLamp: [0.549, 0.345],
-      action: [0.48, 0.62], npc: [0.34, 0.55], town: [0.93, 0.3], steam: [0.9, 0.78],
+      bell: [0.49, 0.21], sun: [0.69, 0.285], town: [0.9, 0.22], tracks: [0.82, 0.8], steam: [0.36, 0.72],
+      lamp0: [0.567, 0.3], lamp1: [0.265, 0.24], lamp2: [0.415, 0.345], lamp3: [0.618, 0.41],
     },
-  },
-  S1: {
-    plate: 'grove_back', focus: [0.5, 0.45], zoom: 1, blur: 0, grade: { r: 0.72, g: 0.9, b: 0.98, sat: 1.1, bright: 0.8 }, glow: 0.4,
-    hideTitle: false, foreground: 'grove', panel: 'left',
-    anchors: { lantern: [0.5, 0.74], moth: [0.5, 0.42], web: [0.5, 0.42], bright: [0.8, 0.36], action: [0.56, 0.6], npc: [0.5, 0.42] },
-  },
-  S2: {
-    plate: 'bridge', focus: [0.5, 0.5], zoom: 1, blur: 0, grade: NEUTRAL, glow: 1, hideTitle: false, foreground: 'bridge', panel: 'left',
+    ambient: { fireflies: 10, glyphs: 0.22, embers: 1.6, motes: 24, stars: 26, sky: [0.45, 0, 1, 0.26], shooting: true, aurora: 0 },
+    shafts: [[0.3, 0.36, 58, 0.62, 0.2], [0.36, 0.4, 52, 0.5, 0.14]],
+  }),
+  S1: scene({
+    plate: 'grove', focus: [0.74, 0.5],
+    cast: [{ id: 'traveler', x: 0.6, y: 0.875, h: 0.37, flip: true }],
+    mothTrap: [0.832, 0.765],
     anchors: {
-      lantern: [0.538, 0.519], moth: [0.404, 0.376], deckLeft: [0.04, 0.69], deckMid: [0.5, 0.585], deckRight: [0.96, 0.69],
-      farBank: [0.9, 0.5], gorge: [0.5, 0.3], water: [0.5, 0.88], action: [0.5, 0.56], npc: [0.9, 0.48],
-      fall0: [0.26, 0.3], fall1: [0.49, 0.36], fall2: [0.6, 0.25], fall3: [0.77, 0.25],
+      moth: [0.832, 0.765], npc: [0.832, 0.765], bright: [0.585, 0.48], lowLantern: [0.865, 0.52],
+      arch: [0.268, 0.27], bridge0: [0.525, 0.35], bridge1: [0.565, 0.31], bridge2: [0.675, 0.26], bridge3: [0.82, 0.265], bridge4: [0.905, 0.34],
+      post0: [0.445, 0.465], canopy: [0.55, 0.08],
     },
-  },
-  S3: {
-    plate: 'tower', focus: [0.52, 0.5], zoom: 1, blur: 0, grade: NEUTRAL, glow: 1, hideTitle: false, foreground: 'tower', panel: 'left',
+    ambient: { fireflies: 44, glyphs: 0.28, embers: 1, motes: 26, stars: 8, sky: [0.45, 0, 0.75, 0.12], shooting: false, aurora: 0 },
+  }),
+  S2: scene({
+    plate: 'bridge', focus: [0.6, 0.5],
+    cast: [{ id: 'traveler', x: 0.45, y: 0.865, h: 0.38, flip: true }],
     anchors: {
-      lantern: [0.608, 0.789], moth: [0.508, 0.516], keeper: [0.655, 0.5], keeperLantern: [0.6, 0.46], crystal: [0.8, 0.615],
-      candle: [0.729, 0.613], door: [0.61, 0.4], glass: [0.18, 0.4], bell: [0.82, 0.2], action: [0.6, 0.62], npc: [0.655, 0.5],
+      npc: [0.845, 0.36], farBank: [0.845, 0.36], gorge: [0.6, 0.22], water: [0.88, 0.72],
+      plank0: [0.47, 0.775], plank1: [0.5, 0.69], plank2: [0.535, 0.62], plank3: [0.57, 0.565], plank4: [0.61, 0.52], plank5: [0.65, 0.49], plank6: [0.69, 0.47],
+      lamp0: [0.445, 0.31], lamp1: [0.56, 0.345], lamp2: [0.685, 0.27], lamp3: [0.76, 0.345],
+      fall0: [0.355, 0.36], fall1: [0.57, 0.28], fall2: [0.665, 0.22], fall3: [0.82, 0.18],
     },
-  },
-  S4: {
-    plate: 'bell', focus: [0.5, 0.48], zoom: 1, blur: 0, grade: { r: 0.72, g: 0.72, b: 0.86, sat: 0.72, bright: 0.66 }, glow: 0.5,
-    hideTitle: false, foreground: 'bell', panel: 'bottom',
+    ambient: { fireflies: 6, glyphs: 0.22, embers: 1, motes: 10, stars: 12, sky: [0.3, 0, 0.6, 0.1], shooting: false, aurora: 0 },
+  }),
+  S3: scene({
+    plate: 'tower', focus: [0.6, 0.5],
+    cast: [{ id: 'keeper', x: 0.655, y: 0.745, h: 0.33 }, { id: 'traveler', x: 0.47, y: 0.9, h: 0.38, flip: true }],
     anchors: {
-      bell: [0.493, 0.2], clapper: [0.493, 0.34], orb: [0.493, 0.777], lantern: [0.493, 0.86], moth: [0.4, 0.6],
-      sigilRestore: [0.16, 0.86], sigilRemix: [0.493, 0.93], sigilQuiet: [0.83, 0.86], action: [0.493, 0.7], npc: [0.6, 0.72],
+      crystal: [0.795, 0.485], cradle: [0.795, 0.51], door: [0.71, 0.26], glass: [0.26, 0.34], bell: [0.855, 0.13],
+      candle: [0.697, 0.475], dais: [0.705, 0.705], stair: [0.58, 0.45],
     },
-  },
-  E_RESTORE: {
-    plate: 'cover', focus: [0.72, 0.4], zoom: 1.1, blur: 0, grade: { r: 1.1, g: 1.02, b: 0.9, sat: 1.12, bright: 1.08 }, glow: 1.6,
-    hideTitle: true, foreground: 'town', panel: 'left', anchors: COVER_ANCHORS,
-  },
-  E_REMIX: {
-    plate: 'cover', focus: [0.72, 0.4], zoom: 1.1, blur: 0, grade: { r: 0.92, g: 1.1, b: 1.04, sat: 1.25, bright: 1.02 }, glow: 1.3,
-    hideTitle: true, foreground: 'town', panel: 'left', anchors: COVER_ANCHORS,
-  },
-  E_QUIET: {
-    plate: 'cover', focus: [0.72, 0.4], zoom: 1.1, blur: 0, grade: { r: 1.06, g: 1.02, b: 1.06, sat: 0.5, bright: 1.16 }, glow: 0.45,
-    hideTitle: true, foreground: 'town', panel: 'left', anchors: COVER_ANCHORS,
-  },
+    ambient: { fireflies: 6, glyphs: 0.26, embers: 2, motes: 28, stars: 8, sky: [0.1, 0.04, 0.45, 0.2], shooting: false, aurora: 0 },
+    shafts: [[0.71, 0.2, 10, 0.7, 0.3], [0.26, 0.12, -22, 0.75, 0.22]],
+  }),
+  S4: scene({
+    plate: 'bell', focus: [0.62, 0.5], grade: { r: 0.8, g: 0.8, b: 0.92, sat: 0.8, bright: 0.74 }, glow: 0.6,
+    cast: [{ id: 'keeper', x: 0.415, y: 0.9, h: 0.33, flip: true, when: 'keeperJoined' }, { id: 'traveler', x: 0.52, y: 0.93, h: 0.33, flip: true }],
+    anchors: {
+      bell: [0.705, 0.37], clapper: [0.705, 0.51], orb: [0.67, 0.585], sigil: [0.64, 0.75],
+      sigilRestore: [0.53, 0.755], sigilRemix: [0.64, 0.795], sigilQuiet: [0.75, 0.755], crystal: [0.59, 0.7],
+    },
+    ambient: { fireflies: 0, glyphs: 0.4, embers: 0, motes: 22, stars: 0, sky: null, shooting: false, aurora: 0.05 },
+    shafts: [[0.705, 0.5, 0, 0.5, 0.34]],
+  }),
+
+  E_RESTORE: scene({
+    plate: 'restore', focus: [0.62, 0.5], glow: 1.5,
+    cast: [{ id: 'keeper', x: 0.43, y: 0.9, h: 0.34, flip: true, when: 'keeperJoined' }, { id: 'traveler', x: 0.535, y: 0.93, h: 0.34, flip: true }],
+    anchors: { bell: [0.673, 0.27], clapper: [0.673, 0.355], sun: [0.648, 0.51], town: [0.8, 0.47], orb: [0.705, 0.71], floor: [0.66, 0.82], crystal: [0.705, 0.71] },
+    ambient: { fireflies: 22, glyphs: 1.3, embers: 2, motes: 16, stars: 30, sky: [0.45, 0.1, 0.9, 0.3], shooting: true, aurora: 0.8 },
+    shafts: [[0.673, 0.36, 0, 0.6, 0.4]],
+  }),
+  E_REMIX: scene({
+    plate: 'remix', focus: [0.62, 0.5], glow: 1.3,
+    cast: [{ id: 'keeper', x: 0.41, y: 0.9, h: 0.34, flip: true, when: 'keeperJoined' }, { id: 'traveler', x: 0.52, y: 0.93, h: 0.34, flip: true }],
+    anchors: { bell: [0.275, 0.25], orb: [0.693, 0.565], sun: [0.54, 0.255], town: [0.9, 0.2], floor: [0.69, 0.74], arch: [0.69, 0.22], crystal: [0.693, 0.565] },
+    ambient: { fireflies: 14, glyphs: 1.6, embers: 1, motes: 16, stars: 20, sky: [0.42, 0.08, 0.95, 0.24], shooting: true, aurora: 0.7 },
+  }),
+  E_QUIET: scene({
+    plate: 'quiet', focus: [0.6, 0.5], glow: 0.5,
+    cast: [{ id: 'keeper', x: 0.45, y: 0.9, h: 0.35, flip: true, when: 'keeperJoined' }, { id: 'traveler', x: 0.56, y: 0.93, h: 0.35, flip: true }],
+    anchors: { bell: [0.905, 0.3], sun: [0.47, 0.415], town: [0.7, 0.33], floor: [0.6, 0.86], crystal: [0.33, 0.6], sill: [0.33, 0.6] },
+    ambient: { fireflies: 8, glyphs: 0.12, embers: 0, motes: 44, stars: 0, sky: null, shooting: false, aurora: 0.08 },
+    shafts: [[0.47, 0.42, 14, 0.6, 0.3]],
+  }),
 };
 
 export const PLATE_URL: Record<PlateId, string> = {
-  cover: '/art/cover.webp', station: '/art/station.webp', grove_back: '/art/grove_back.webp',
-  bridge: '/art/bridge.webp', tower: '/art/tower.webp', bell: '/art/bell.webp',
+  cover: '/art/cover.webp', station: '/art/station.webp', grove: '/art/grove.webp', bridge: '/art/bridge.webp', tower: '/art/tower.webp',
+  bell: '/art/bell.webp', restore: '/art/restore.webp', remix: '/art/remix.webp', quiet: '/art/quiet.webp',
 };

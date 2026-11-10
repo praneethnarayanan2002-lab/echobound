@@ -10,6 +10,7 @@ import { StoryScreen } from './screens/StoryScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { useGame } from './state/store';
 import { DebugOverlay, debugExtras } from './ui/DebugOverlay';
+import { enterScene, installDirector } from './vfx/director';
 import { stage } from './vfx/stage';
 
 const isSpike = new URLSearchParams(window.location.search).has('spike');
@@ -44,10 +45,27 @@ function Game() {
     screen === 'title' ? (tall ? 'titleTall' : 'title') : screen === 'setup' ? 'setup' : screen === 'journey' ? 'journey' : (view?.state.currentNode ?? 'title');
 
   useEffect(() => { void boot(); }, [boot]);
-  useEffect(() => { void stage.init(host.current!).then(() => backdrop.init(root.current!)); }, []);
-  useEffect(() => { backdrop.show(sceneId); }, [sceneId]);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void stage.init(host.current!).then(() => backdrop.init(root.current!)).then(() => { installDirector(); setReady(true); });
+  }, []);
+  // Who stands in the scene follows the committed story state.
+  useEffect(() => {
+    const st = screen === 'story' ? view?.state : undefined;
+    backdrop.flags = { keeperJoined: !!st?.keeperJoined, mothRescued: !!st?.mothRescued, crystalBorrowed: !!st?.crystalBorrowed };
+  }, [screen, view]);
+  useEffect(() => {
+    backdrop.show(sceneId);
+    if (ready) enterScene(sceneId, screen === 'story' ? useGame.getState().view : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sceneId, ready]);
   useEffect(() => { backdrop.setMood(screen === 'story' && view ? view.state.mood : null); }, [screen, view]);
-  useEffect(() => { backdrop.still = reducedMotion; }, [reducedMotion]);
+  useEffect(() => {
+    // Reduced motion: static camera, no shake or time-slow, and only a sprinkle of particles.
+    backdrop.still = reducedMotion;
+    stage.calm = reducedMotion;
+    stage.density = reducedMotion ? 0.3 : 1;
+  }, [reducedMotion]);
   useEffect(() => {
     debugExtras['scene'] = () => {
       const v = useGame.getState().view;

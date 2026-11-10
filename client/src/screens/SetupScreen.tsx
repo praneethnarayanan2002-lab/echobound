@@ -23,6 +23,8 @@ export function SetupScreen() {
   const startRun = useGame((s) => s.startRun);
   const pending = useGame((s) => s.pending);
   const soundMode = useGame((s) => s.soundMode);
+  const reducedMotion = useGame((s) => s.settings.reducedMotion);
+  const [leaving, setLeaving] = useState(false);
   const [motifId, setMotifId] = useState<MotifId>('little_lantern');
   const [name, setName] = useState('');
   const [mood, setMood] = useState<Mood>('mysterious');
@@ -94,8 +96,13 @@ export function SetupScreen() {
 
       <p className="fineprint">Mood and sound change how the journey feels. They never change your progress or your ending.</p>
       <div className="row center">
-        <button type="button" className="btn btn-primary btn-large" disabled={pending} onClick={() => void startRun(motifId, name.trim(), mood, instrument)}>
-          {pending ? 'Boarding…' : 'Begin'}
+        <button type="button" className="btn btn-primary btn-large" disabled={pending || leaving} onClick={() => {
+          // The chosen orb flies into the lantern, then the journey starts.
+          setLeaving(true);
+          gameEvents.emit({ type: 'motif-chosen', motifId });
+          window.setTimeout(() => void startRun(motifId, name.trim(), mood, instrument), reducedMotion ? 0 : 750);
+        }}>
+          {pending || leaving ? 'Boarding…' : 'Begin'}
         </button>
       </div>
     </main>

@@ -204,5 +204,5 @@ def test_finished_run_accepts_no_more_choices(client):
 def test_feedback_names_the_new_score_and_the_musical_change(client):
     view = play(client, ("ask_then_accept", "follow_lantern"))
     r = choose(client, view, "steady_pulse").json()
-    assert r["feedback"] == "Resonance increased to 2. A steady pulse now follows your theme. The glass planks hold."
+    assert r["feedback"] == "Resonance increased to 2. A steady pulse now follows your theme. The glass boards hold."
     assert "steady pulse" in r["musicLabel"]

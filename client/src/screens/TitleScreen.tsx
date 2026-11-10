@@ -13,11 +13,12 @@ export function TitleScreen({ tall }: { tall: boolean }) {
 
   return (
     <main className={`screen title-screen ${tall ? 'title-tall' : ''}`}>
-      <div className="title-block">
-        {/* On wide screens the title is the painted lettering in the artwork itself. */}
-        <h1 className={tall ? 'game-title' : 'sr-only'}>{tall ? <MagicText text="ECHOBOUND" step={0.07} /> : 'ECHOBOUND'}</h1>
-        <p className={tall ? 'game-subtitle' : 'sr-only'}>The Town That Lost Its Last Note</p>
+      {/* The title is its own layer of light: revealed left to right, then a shimmer crosses it. */}
+      <div className="title-logo" role="img" aria-label="Echobound: The Town That Lost Its Last Note">
+        <img src="/art/title.webp" alt="" className="title-logo-img" draggable={false} />
+        <span className="title-logo-shine" aria-hidden="true" />
       </div>
+      <h1 className="sr-only">ECHOBOUND: The Town That Lost Its Last Note</h1>
 
       <motion.div className="title-actions" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.9, ease: 'easeOut' }}>
         <p className="tagline"><MagicText text="A town has lost its last note. Will you bring it back?" delay={1.2} step={0.028} /></p>

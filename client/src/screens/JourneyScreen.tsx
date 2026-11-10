@@ -5,7 +5,13 @@ import { useGame } from '../state/store';
 import { Banner } from '../ui/Banner';
 import { MagicText } from '../ui/MagicText';
 
-const MILESTONE_ART = ['mile_grove', 'mile_bridge', 'mile_tower'];
+const MILESTONE_ART = ['grove-960', 'bridge-960', 'tower-960'];
+const ENDING_ART: Record<string, string> = { E_RESTORE: 'restore-960', E_REMIX: 'remix-960', E_QUIET: 'quiet-960' };
+const ENDING_ALT: Record<string, string> = {
+  E_RESTORE: 'The old bell shining amber above Lumen, rings of light moving through the valley',
+  E_REMIX: 'Jade and violet rings of glass around the bell chamber while the old bell rests',
+  E_QUIET: 'A silent bell framing a lavender sunrise over Lumen and its still river',
+};
 const MILESTONE_PLACE = ['Lantern Grove', 'Echo Bridge', 'Glass Tower'];
 
 export function JourneyScreen() {
@@ -18,7 +24,7 @@ export function JourneyScreen() {
       <motion.article className="journey-card parchment" aria-label="Your journey"
         initial={{ opacity: 0, y: 50, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.8, ease: [0.2, 0.9, 0.25, 1] }}>
         <Banner title="Your Journey" />
-        <div className="journey-art" style={{ backgroundImage: 'url(/art/journey_dawn.webp)' }} role="img" aria-label="The bell tower at dawn with four notes on the air">
+        <div className="journey-art" style={{ backgroundImage: `url(/art/${ENDING_ART[journey.endingId] ?? 'quiet-960'}.webp)` }} role="img" aria-label={ENDING_ALT[journey.endingId] ?? ''}>
           <h2 className="ending-title"><MagicText text={journey.endingTitle} delay={0.5} step={0.05} /></h2>
         </div>
         <p className="ending-line">{journey.endingLine}</p>
