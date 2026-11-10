@@ -12,12 +12,16 @@ import { useGame } from './state/store';
 import { DebugOverlay, debugExtras } from './ui/DebugOverlay';
 import { enterScene, installDirector } from './vfx/director';
 import { stage } from './vfx/stage';
+import { clouds } from './weather/clouds';
+import { lightning } from './weather/lightning';
+import { rain } from './weather/rain';
+import { storm } from './weather/storm';
 
 const isSpike = new URLSearchParams(window.location.search).has('spike');
 
 // Development only: a handle on the live singletons for inspection from the console.
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__echobound = { backdrop, stage, audio, game: useGame };
+  (window as unknown as Record<string, unknown>).__echobound = { backdrop, stage, audio, storm, rain, clouds, lightning, game: useGame };
 }
 
 function useTall(): boolean {
@@ -37,6 +41,7 @@ function Game() {
   const boot = useGame((s) => s.boot);
   const clearError = useGame((s) => s.clearError);
   const reducedMotion = useGame((s) => s.settings.reducedMotion);
+  const reduceFlashes = useGame((s) => s.settings.reduceFlashes);
   const host = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const tall = useTall();
@@ -47,7 +52,7 @@ function Game() {
   useEffect(() => { void boot(); }, [boot]);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    void stage.init(host.current!).then(() => backdrop.init(root.current!)).then(() => { installDirector(); setReady(true); });
+    void stage.init(host.current!).then(() => backdrop.init(root.current!)).then(() => { storm.install(root.current!); installDirector(); setReady(true); });
   }, []);
   // Who stands in the scene follows the committed story state.
   useEffect(() => {
@@ -60,6 +65,7 @@ function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneId, ready]);
   useEffect(() => { backdrop.setMood(screen === 'story' && view ? view.state.mood : null); }, [screen, view]);
+  useEffect(() => { storm.reduceFlashes = reduceFlashes; }, [reduceFlashes]);
   useEffect(() => {
     // Reduced motion: static camera, no shake or time-slow, and only a sprinkle of particles.
     backdrop.still = reducedMotion;

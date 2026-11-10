@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { audio } from '../audio/engine';
 import { stage } from '../vfx/stage';
+import { rain } from '../weather/rain';
+import { storm } from '../weather/storm';
 import { activeThunderCount } from '../weather/thunderAudio';
 
 export const debugExtras: Record<string, () => string | number> = {};
@@ -28,6 +30,7 @@ export function DebugOverlay({ initiallyOpen = false }: { initiallyOpen?: boolea
         `loops      ${a.activeLoops}  arrangements ${a.arrangements}`,
         `events     ${a.scheduledEvents} scheduled`,
         `voices     ${a.voices} (est. max)  thunder ${activeThunderCount()}`,
+        `storm      ${storm.intensity.toFixed(2)}  wind ${storm.wind.toFixed(2)}  gust ${storm.gust.toFixed(2)}  rain ${rain.count}`,
       ];
       for (const [k, fn] of Object.entries(debugExtras)) lines.push(`${k.padEnd(10)} ${fn()}`);
       ref.current.textContent = lines.join('\n');

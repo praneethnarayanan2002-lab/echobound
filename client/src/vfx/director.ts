@@ -15,6 +15,8 @@ import {
 import { moth } from './moth';
 import { stage } from './stage';
 import { fold } from './transition';
+import { rain } from '../weather/rain';
+import { storm } from '../weather/storm';
 
 /**
  * The effects director. It listens to story events and to the music's own note events and
@@ -240,6 +242,11 @@ function onSceneEnter(id: SceneId, view: RunView | null, resumed: boolean) {
   // A keeper who was invited walks beside you, joined by a faint thread.
   if (story && s.keeperJoined && has('companion')) after(900, () => trustThread(() => anchor('lantern'), () => anchor('companion'), GOLD));
 
+  // The storm follows the story: its intensity is set by the scene, and resonance calms the wind a little.
+  storm.setScene(id, story ? s.resonance : 0);
+  if (id === 'E_REMIX') rain.palette = NOTE_COLORS;
+  if (id === 'E_QUIET') rain.tint = 0xfff0e0;
+
   after(resumed ? 200 : 700, () => sparkleRect('[data-banner]', 26));
   sigilClock = 1.2;
 }
@@ -289,6 +296,21 @@ export function installDirector() {
   installMagic();
   moth.install();
   fold.install();
+
+  storm.onStrike = (at, close) => {
+    // In the glass tower, lightning breaks into prism colors that slide across the floor.
+    if (sceneId === 'S3' && !stage.calm) {
+      const floor = backdrop.project(0.3, 0.84);
+      PRISM.forEach((color, i) => {
+        stage.glow.spawn({
+          x: floor.x + (i - 2.5) * stage.width * 0.045, y: floor.y + rand(-20, 20), vx: 60 + i * 14, life: close ? 1.5 : 1.0,
+          size: stage.height * 0.5, endSize: stage.height * 0.56, color, alpha: close ? 0.34 : 0.2, fadeIn: 0.08, tex: TEX.streak, rotation: -1.15, stretch: 1,
+        });
+      });
+    }
+    if (close) backdrop.energy = Math.max(backdrop.energy, 0.5);
+    void at;
+  };
 
   stage.onStep((dt) => step(dt));
   stage.onRender(() => { ambient.energy = audio.loudness(); });

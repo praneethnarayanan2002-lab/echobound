@@ -39,6 +39,26 @@ export interface Ambient {
 /** A volumetric light shaft in plate coordinates: [x, y, angleDegrees, length, width] (length/width as fractions of plate height). */
 export type Shaft = [number, number, number, number, number];
 
+type Rect = [number, number, number, number];
+
+/** How the storm shows in a scene. One intensity value drives everything; this says where. */
+export interface StormScene {
+  /** 0..1 storm strength for this scene (master prompt section 6) */
+  intensity: number;
+  /** 'open' rain falls through the whole scene; 'glass' streams down windows inside `region`; 'none' is dry */
+  rain: 'open' | 'glass' | 'none';
+  /** Plate rectangle the rain is confined to (windows, open arches). Omit for the whole screen. */
+  region?: Rect;
+  /** Plate rectangle of sky where lightning appears */
+  bolts: Rect | null;
+  /** Wet surfaces that ripple and glisten: plate rectangles */
+  wet: Rect[];
+  /** 0..1 how much of the upper screen the cloud layer covers */
+  cloud: number;
+  /** Fog banks roll through when the storm is light */
+  fog: boolean;
+}
+
 /** A character sprite standing in the scene. x, y is where the feet are; h is height as a fraction of plate height. */
 export interface Actor {
   id: ActorId;
@@ -70,6 +90,7 @@ export interface SceneConfig {
   cast: Actor[];
   /** Where the lantern moth is caught, in the one scene where it can be rescued. */
   mothTrap?: [number, number];
+  storm: StormScene;
 }
 
 const NEUTRAL: Grade = { r: 1, g: 1, b: 1, sat: 1, bright: 1 };
@@ -107,11 +128,13 @@ const COVER_ANCHORS: Record<string, [number, number]> = {
 };
 const NO_AMBIENT: Ambient = { fireflies: 0, glyphs: 0, embers: 0, motes: 0, stars: 0, sky: null, shooting: false, aurora: 0 };
 
-type Draft = Omit<SceneConfig, 'blur' | 'zoom' | 'grade' | 'glow' | 'hideTitle' | 'panel' | 'shafts' | 'cast' | 'foreground'> & Partial<SceneConfig>;
+const DRY: StormScene = { intensity: 0, rain: 'none', bolts: null, wet: [], cloud: 0, fog: false };
+
+type Draft = Omit<SceneConfig, 'blur' | 'zoom' | 'grade' | 'glow' | 'hideTitle' | 'panel' | 'shafts' | 'cast' | 'foreground' | 'storm'> & Partial<SceneConfig>;
 
 /** Fill defaults and derive the anchors that come from where the characters stand. */
 function scene(d: Draft): SceneConfig {
-  const cfg: SceneConfig = { zoom: 1, blur: 0, grade: NEUTRAL, glow: 1, hideTitle: false, foreground: 'leaves', panel: 'left', shafts: [], cast: [], ...d };
+  const cfg: SceneConfig = { zoom: 1, blur: 0, grade: NEUTRAL, glow: 1, hideTitle: false, foreground: 'leaves', panel: 'left', shafts: [], cast: [], storm: DRY, ...d };
   const anchors = { ...cfg.anchors };
   for (const a of cfg.cast) {
     if (a.id === 'traveler') {
@@ -130,11 +153,13 @@ function scene(d: Draft): SceneConfig {
 
 export const SCENES: Record<SceneId, SceneConfig> = {
   title: scene({
+    storm: { intensity: 0.12, rain: 'none', bolts: [0.62, 0.02, 1, 0.14], wet: [[0.3, 0.84, 0.95, 0.98]], cloud: 0.55, fog: true },
     plate: 'cover', focus: [0.5, 0.45], hideTitle: true, panel: 'bottom', anchors: COVER_ANCHORS,
     ambient: { fireflies: 26, glyphs: 0.3, embers: 1, motes: 18, stars: 46, sky: [0, 0, 1, 0.34], shooting: true, aurora: 0.1 },
   }),
   // Narrow screens cannot show the painted lettering, so the camera looks at the bell tower instead.
   titleTall: scene({
+    storm: { intensity: 0.12, rain: 'none', bolts: [0.62, 0.02, 1, 0.14], wet: [], cloud: 0.55, fog: true },
     plate: 'cover', focus: [0.8, 0.45], hideTitle: true, panel: 'bottom', anchors: COVER_ANCHORS,
     ambient: { fireflies: 20, glyphs: 0.3, embers: 1, motes: 14, stars: 30, sky: [0.5, 0, 1, 0.2], shooting: true, aurora: 0.1 },
   }),
@@ -150,6 +175,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
   }),
 
   S0: scene({
+    storm: { intensity: 0.15, rain: 'open', bolts: [0.5, 0, 1, 0.2], wet: [[0.3, 0.66, 0.76, 0.98]], cloud: 0.7, fog: true },
     plate: 'station', focus: [0.58, 0.5],
     cast: [{ id: 'conductor', x: 0.455, y: 0.86, h: 0.4, flip: true }, { id: 'traveler', x: 0.63, y: 0.92, h: 0.38 }],
     anchors: {
@@ -160,6 +186,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     shafts: [[0.3, 0.36, 58, 0.62, 0.2], [0.36, 0.4, 52, 0.5, 0.14]],
   }),
   S1: scene({
+    storm: { intensity: 0.35, rain: 'open', bolts: [0.45, 0, 0.8, 0.14], wet: [[0.4, 0.62, 0.98, 0.98], [0.62, 0.46, 0.92, 0.6]], cloud: 0.6, fog: true },
     plate: 'grove', focus: [0.74, 0.5],
     cast: [{ id: 'traveler', x: 0.6, y: 0.875, h: 0.37, flip: true }],
     mothTrap: [0.832, 0.765],
@@ -171,6 +198,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     ambient: { fireflies: 44, glyphs: 0.28, embers: 1, motes: 26, stars: 8, sky: [0.45, 0, 0.75, 0.12], shooting: false, aurora: 0 },
   }),
   S2: scene({
+    storm: { intensity: 0.75, rain: 'open', bolts: [0.25, 0, 0.98, 0.26], wet: [[0.3, 0.5, 0.74, 0.86], [0.72, 0.5, 1, 0.98], [0.2, 0.84, 0.7, 0.98]], cloud: 1, fog: false },
     plate: 'bridge', focus: [0.6, 0.5],
     cast: [{ id: 'traveler', x: 0.45, y: 0.865, h: 0.38, flip: true }],
     anchors: {
@@ -182,6 +210,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     ambient: { fireflies: 6, glyphs: 0.22, embers: 1, motes: 10, stars: 12, sky: [0.3, 0, 0.6, 0.1], shooting: false, aurora: 0 },
   }),
   S3: scene({
+    storm: { intensity: 0.55, rain: 'glass', region: [0.03, 0.02, 0.47, 0.66], bolts: [0.06, 0.04, 0.44, 0.3], wet: [[0.1, 0.72, 0.6, 0.98]], cloud: 0, fog: false },
     plate: 'tower', focus: [0.6, 0.5],
     cast: [{ id: 'keeper', x: 0.655, y: 0.745, h: 0.33 }, { id: 'traveler', x: 0.47, y: 0.9, h: 0.38, flip: true }],
     anchors: {
@@ -192,7 +221,8 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     shafts: [[0.71, 0.2, 10, 0.7, 0.3], [0.26, 0.12, -22, 0.75, 0.22]],
   }),
   S4: scene({
-    plate: 'bell', focus: [0.62, 0.5], grade: { r: 0.8, g: 0.8, b: 0.92, sat: 0.8, bright: 0.74 }, glow: 0.6,
+    storm: { intensity: 1, rain: 'open', region: [0.27, 0.04, 1, 0.66], bolts: [0.3, 0.1, 0.56, 0.3], wet: [[0.3, 0.7, 1, 0.98]], cloud: 0, fog: false },
+    plate: 'bell', focus: [0.62, 0.5], grade: { r: 0.86, g: 0.86, b: 0.96, sat: 0.84, bright: 0.92 }, glow: 0.6,
     cast: [{ id: 'keeper', x: 0.415, y: 0.9, h: 0.33, flip: true, when: 'keeperJoined' }, { id: 'traveler', x: 0.52, y: 0.93, h: 0.33, flip: true }],
     anchors: {
       bell: [0.705, 0.37], clapper: [0.705, 0.51], orb: [0.67, 0.585], sigil: [0.64, 0.75],
@@ -203,6 +233,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
   }),
 
   E_RESTORE: scene({
+    storm: { intensity: 0.06, rain: 'none', bolts: null, wet: [[0.2, 0.78, 1, 0.98]], cloud: 0, fog: false },
     plate: 'restore', focus: [0.62, 0.5], glow: 1.5,
     cast: [{ id: 'keeper', x: 0.43, y: 0.9, h: 0.34, flip: true, when: 'keeperJoined' }, { id: 'traveler', x: 0.535, y: 0.93, h: 0.34, flip: true }],
     anchors: { bell: [0.673, 0.27], clapper: [0.673, 0.355], sun: [0.648, 0.51], town: [0.8, 0.47], orb: [0.705, 0.71], floor: [0.66, 0.82], crystal: [0.705, 0.71] },
@@ -210,12 +241,14 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     shafts: [[0.673, 0.36, 0, 0.6, 0.4]],
   }),
   E_REMIX: scene({
+    storm: { intensity: 0.3, rain: 'open', region: [0.22, 0.04, 1, 0.62], bolts: null, wet: [[0.2, 0.68, 1, 0.98]], cloud: 0, fog: false },
     plate: 'remix', focus: [0.62, 0.5], glow: 1.3,
     cast: [{ id: 'keeper', x: 0.41, y: 0.9, h: 0.34, flip: true, when: 'keeperJoined' }, { id: 'traveler', x: 0.52, y: 0.93, h: 0.34, flip: true }],
     anchors: { bell: [0.275, 0.25], orb: [0.693, 0.565], sun: [0.54, 0.255], town: [0.9, 0.2], floor: [0.69, 0.74], arch: [0.69, 0.22], crystal: [0.693, 0.565] },
     ambient: { fireflies: 14, glyphs: 1.6, embers: 1, motes: 16, stars: 20, sky: [0.42, 0.08, 0.95, 0.24], shooting: true, aurora: 0.7 },
   }),
   E_QUIET: scene({
+    storm: { intensity: 0.03, rain: 'open', bolts: null, wet: [[0.1, 0.8, 1, 0.98]], cloud: 0, fog: true },
     plate: 'quiet', focus: [0.6, 0.5], glow: 0.5,
     cast: [{ id: 'keeper', x: 0.45, y: 0.9, h: 0.35, flip: true, when: 'keeperJoined' }, { id: 'traveler', x: 0.56, y: 0.93, h: 0.35, flip: true }],
     anchors: { bell: [0.905, 0.3], sun: [0.47, 0.415], town: [0.7, 0.33], floor: [0.6, 0.86], crystal: [0.33, 0.6], sill: [0.33, 0.6] },

@@ -111,6 +111,27 @@ underneath. Reduced motion falls back to a crossfade.
 Hot-swapping a module that owns GPU or audio singletons left two copies running and showed
 a stale scene. Those modules now trigger a full reload on edit.
 
+## 2026-11-10 — One storm value, per-scene placement
+`StormDirector.intensity` (0..1) drives rain amount, wind, lightning rate, cloud darkness,
+ripples, fog, and the three noise beds. Each scene's config only says where: open rain or
+rain on glass, the window rectangle it is clipped to, the patch of sky bolts may use, and
+which surfaces are wet. Resonance trims the wind by 10% per point; nothing reads scores back.
+
+## 2026-11-10 — Photosensitivity guard is in the strike itself
+A bolt flickers at most three times inside 200 ms and strikes are refused within 1.15 s of
+the last one, so no second holds more than three flashes. The relight is capped at 0.75 and
+multiplies the painting rather than drawing white, so the screen never blanks. "Reduce
+flashes" replaces the bolt with a slow glow.
+
+## 2026-11-10 — Clouds are thin on purpose
+The first cloud layer was a dark slab that hid the town. Clouds are now fewer, flatter, and
+unevenly spaced so lit windows and waterfalls show through; the storm's darkness comes
+mostly from the grade, not from covering the art.
+
+## 2026-11-10 — Rain pool grows by stride
+Drops are parked, not created. The falling set grows through the pool with a stride
+co-prime to its size so any amount of rain has the same mix of near, mid, and far drops.
+
 ---
 
 # Phase reports
@@ -187,3 +208,25 @@ CPU cost per frame 0.8 ms average and 5 ms worst through a choice, shockwave, an
 loop because the preview pane was throttling animation frames; a real 60 fps reading was
 taken in Phases 1 and 4 but not re-taken with all effects on. The aurora is deliberately
 subtle and may want more presence once the storm clouds exist.
+
+## Phase 6 — Storm
+**Built:** StormDirector with one intensity value and per-scene targets (0.15, 0.35, 0.75,
+0.55, 1.0, then resolved in the endings); 3,200 pooled rain streaks in three depth layers,
+leaning with the wind, clipped to windows indoors, streaming slowly on glass; landing
+splashes; procedurally generated branching lightning (midpoint displacement with forks,
+white core in a cyan sheath, one or two flickers) that relights the painting, lights the
+clouds from within, and leaves a brief shadow; thin layered clouds that darken and lower;
+gusting wind that bends the foreground leaves and pushes particles; ripples and glints on
+wet surfaces; fog banks at low intensity; prism colors across the tower floor on a strike;
+synthesized rain patter, distant wash, wind and howl beds following the same values;
+thunder delayed by distance and panned to the bolt; music ducking under close strikes;
+reduce-flashes mode.
+**Verified in a browser:** the Echo Bridge at intensity 0.75 with a close strike held on
+screen, the Glass Tower with lightning through the windows, the Heart of the Bell at 1.0.
+With sound on: transport running, signal on the master bus through a close strike at full
+storm, no new console errors. Production build passes.
+**Acceptance:** the Echo Bridge storm looks dramatic. Whether it *sounds* dramatic is not
+verified: the synths were tuned from parameters and a level reading, not by ear.
+**Cut:** puddle *reflections* of the scene are not rendered; wet surfaces have ripples and
+highlights only. Painted cloud sprites would look better than the procedural ones.
+**Debt:** thunder, rain, and wind need a listening pass on real speakers.
