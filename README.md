@@ -63,7 +63,7 @@ npm run build     # type-check + production build
 ```
 client/src/
   screens/   title, setup, story, ending, journey card
-  scene/     SVG scene layers, parallax, per-scene animation
+  scene/     painted plates, live lights, mood grade, parallax, SVG foreground
   vfx/       Pixi stage, particle emitters, lightning, shaders, magic effects
   weather/   storm director: intensity, rain, wind, lightning scheduling
   audio/     engine, instruments, plan compiler, transitions, sfx, ambience
@@ -72,8 +72,25 @@ client/src/
   shared/    music contracts and validator
 server/      app.py, story/, music/, ai/, storage/, content/
 tests/       pytest suites
+tools/       prepare_art.py (dev only)
 docs/        DECISIONS.md, listening notes
 ```
+
+## Art
+
+The scenes are painted plates made from the blueprint's concept art, with live light,
+weather, and effects rendered over them. The prepared plates are committed in
+`client/public/art/`. To rebuild them from the source images:
+
+```bash
+source .venv/bin/activate
+pip install -r tools/requirements-art.txt
+python tools/prepare_art.py            # reads ../assets/echobound by default
+```
+
+The tool crops each scene out of the concept boards, upscales it, detects the painted
+lanterns and lit windows (so the game can flicker real light exactly on top of them),
+and writes `client/src/scene/lights.generated.json`.
 
 ## Debug overlay
 
@@ -89,6 +106,15 @@ Where the blueprint was ambiguous the simpler option was chosen. Each is listed 
 - **Motif continuity check.** "Preserve the motif's pitch order in the lead phrase" is
   implemented as: the bell track's notes, in time order, must contain the four motif
   pitches as a subsequence.
+- **The keeper is "he".** The blueprint's sample prose says "she", but its Glass Tower
+  artwork shows an older bearded man. The words now match the picture.
+- **Scenery is painted, not vector.** The master prompt asked for inline SVG scenery. On
+  review the concept art was chosen as the visual target, so plates are painted images on
+  the WebGL canvas; SVG is used for the crisp foreground silhouettes and the Lantern Grove,
+  which has no concept panel of its own.
+- **Story panel placement.** The panel sits in a left column on wide screens so the full
+  height of each painting stays visible; the bell chamber uses a bottom panel so its three
+  choices sit under the three painted vistas. Phones always use a bottom sheet.
 - **Simultaneous voices.** Counted as overlapping note intervals across all tracks,
   one voice per pitch in a chord.
 

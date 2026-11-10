@@ -61,24 +61,24 @@ def _s2(s: StoryState) -> str:
 
 def _s3(s: StoryState) -> str:
     opening = (
-        "The keeper hears your steady pulse before she sees your lantern."
+        "The keeper hears your steady pulse before he sees your lantern."
         if s.bridgeMethod == "pulse" else
-        "The keeper heard the gorge answering you long before you reached her door."
+        "The keeper heard the gorge answering you long before you reached his door."
     )
     return _join(
         opening,
-        "She lets you into a tower made of windows. Rain sheets down every pane,",
+        "He lets you into a tower made of windows. Rain sheets down every pane,",
         "and each lightning strike breaks into colors that slide across the floor.",
-        "The moth settles on her sleeve as if it has always known her." if s.mothRescued else "",
-        "\"I have kept the bell's silence for a long time,\" she says. \"I am tired of keeping it alone.\"",
-        "Behind her, on a stand of brass rings, a crystal turns slowly and hums the note beneath your motif.",
-        "She would walk with you if you asked. The crystal would come if you took it.",
+        "The moth settles on his sleeve as if it has always known him." if s.mothRescued else "",
+        "\"I have kept the bell's silence for a long time,\" he says. \"I am tired of keeping it alone.\"",
+        "Behind him, on a stand of brass rings, a crystal turns slowly and hums the note beneath your motif.",
+        "He would walk with you if you asked. The crystal would come if you took it.",
     )
 
 
 def _s4(s: StoryState) -> str:
     companion = (
-        "The keeper sets her lantern beside yours, and a thread of gold runs between them."
+        "The keeper sets his lantern beside yours, and a thread of gold runs between them."
         if s.keeperJoined else
         "The crystal burns cold in your hands, ringing higher with every step."
     )
@@ -100,7 +100,7 @@ def _e_restore(s: StoryState) -> str:
         "From the gorge the echo answers, and this time it is right."
     )
     companion = (
-        "Beside you the keeper laughs and sings her three notes into the bell."
+        "Beside you the keeper laughs and sings his three notes into the bell."
         if s.keeperJoined else
         "The crystal dissolves into the bronze, its work done."
     )
@@ -123,7 +123,7 @@ def _e_remix(s: StoryState) -> str:
         "The echo from the gorge becomes the chorus, half a step behind and perfect."
     )
     companion = (
-        "The keeper adds her three notes, grinning like a child."
+        "The keeper adds his three notes, grinning like a child."
         if s.keeperJoined else
         "The crystal splits the lightning into a scale."
     )
@@ -225,7 +225,7 @@ _JOURNAL_LINES = {
     "follow_lantern": "In the Lantern Grove you followed the strongest lantern, and the others woke behind you.",
     "steady_pulse": "On the Echo Bridge you played a steady pulse and the glass held.",
     "answer_echo": "On the Echo Bridge you listened to the gorge and answered its echo.",
-    "ask_keeper": "In the Glass Tower you asked the keeper to join you. She said yes.",
+    "ask_keeper": "In the Glass Tower you asked the keeper to join you. He said yes.",
     "borrow_crystal": "In the Glass Tower you borrowed the resonance crystal.",
     "restore": "At the Heart of the Bell you restored the remembered song.",
     "remix": "At the Heart of the Bell you made a song no one had heard.",

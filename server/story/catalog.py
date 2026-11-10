@@ -64,7 +64,7 @@ NODES: dict[str, Node] = {
     )),
     "S3": Node("S3", "The Glass Tower", 4, (
         Choice("ask_keeper", "Ask the keeper to join you",
-               "Invite her to carry her lantern beside yours.", "S4",
+               "Invite him to carry his lantern beside yours.", "S4",
                trust=1, flags={"keeperJoined": True},
                feedback="The keeper's three-note answer joins your motif."),
         Choice("borrow_crystal", "Borrow the resonance crystal",

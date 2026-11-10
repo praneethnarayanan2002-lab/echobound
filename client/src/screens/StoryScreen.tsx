@@ -1,36 +1,62 @@
+import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
+import { backdrop } from '../scene/backdrop';
+import { SCENES } from '../scene/scenes';
+import { MOTIFS } from '../shared/music';
 import { useGame } from '../state/store';
+import { Banner } from '../ui/Banner';
 import { ChoiceButton } from '../ui/ChoiceButton';
 import { Journal } from '../ui/Journal';
+import { Meter } from '../ui/Meter';
 import { PauseOverlay } from '../ui/PauseOverlay';
 import { Prose } from '../ui/Prose';
 import { SoundPanel } from '../ui/SoundPanel';
 
-export function StoryScreen() {
+export function StoryScreen({ tall }: { tall: boolean }) {
   const view = useGame((s) => s.view)!;
   const pending = useGame((s) => s.pending);
   const feedback = useGame((s) => s.feedback);
   const paused = useGame((s) => s.paused);
   const journalOpen = useGame((s) => s.journalOpen);
+  const soundMode = useGame((s) => s.soundMode);
   const choose = useGame((s) => s.choose);
   const setPaused = useGame((s) => s.setPaused);
   const setJournalOpen = useGame((s) => s.setJournalOpen);
   const openJourney = useGame((s) => s.openJourney);
-  const [drawer, setDrawer] = useState(false);
+  const [soundOpen, setSoundOpen] = useState(false);
+  const [peek, setPeek] = useState(false);
   const { scene, choices, state } = view;
   const sceneKey = `${view.runId}-${state.stateVersion}`;
 
-  // Keyboard: 1/2/3 pick a choice, J journal, P or Escape pause.
+  const panelSide = tall ? 'bottom' : SCENES[scene.nodeId].panel;
+
+  useEffect(() => { setPeek(false); }, [sceneKey]);
+
+  // Tell the camera which part of the screen the UI leaves clear, so the subject stays in view.
+  useEffect(() => {
+    if (peek) backdrop.clear = { x: 0.5, y: 0.5 };
+    else if (tall) backdrop.clear = { x: 0.5, y: 0.3 };
+    else if (panelSide === 'left') backdrop.clear = { x: 0.5 + Math.min(0.22, 280 / window.innerWidth), y: 0.5 };
+    else backdrop.clear = { x: 0.5, y: 0.36 };
+    return () => { backdrop.clear = { x: 0.5, y: 0.5 }; };
+  }, [panelSide, tall, peek]);
+
+  // Keyboard: 1/2/3 pick a choice, J journal, S sound, V view the scene, P or Escape pause.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
       if (journalOpen) return;
+      if (e.key === 'Escape' && soundOpen) { setSoundOpen(false); return; }
       if (e.key === 'p' || e.key === 'P' || (e.key === 'Escape' && !paused)) { setPaused(!paused); return; }
       if (paused) return;
-      if (e.key === 'j' || e.key === 'J') { setJournalOpen(true); return; }
+      const k = e.key.toLowerCase();
+      if (k === 'j') { setJournalOpen(true); return; }
+      if (k === 's') { setSoundOpen((o) => !o); return; }
+      if (k === 'v') { setPeek((p) => !p); return; }
       const n = Number(e.key);
       if (n >= 1 && n <= choices.length && !pending) {
+        setPeek(false);
         const el = document.querySelector<HTMLButtonElement>(`[data-choice="${choices[n - 1].id}"]`);
         el?.focus();
         el?.click();
@@ -38,31 +64,49 @@ export function StoryScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choices, pending, paused, journalOpen, setPaused, setJournalOpen]);
+  }, [choices, pending, paused, journalOpen, soundOpen, setPaused, setJournalOpen]);
 
   return (
-    <div className={`screen story-screen node-${scene.nodeId} mood-${state.mood} ${drawer ? 'drawer-open' : ''}`}>
+    <div className={`screen story-screen panel-${panelSide} node-${scene.nodeId} mood-${state.mood} ${peek ? 'peek' : ''} ${scene.isEnding ? 'is-ending' : ''}`}>
       <header className="top-bar">
-        <span className="brand">ECHOBOUND</span>
-        <h1 className="scene-title" aria-live="polite">
-          <span className="scene-count">Scene {scene.sceneNumber} of {scene.totalScenes}</span>
-          <span className="scene-name">{scene.title}</span>
-        </h1>
+        <div className="hud" aria-label="Progress">
+          <Meter label="Trust" value={state.trust} kind="trust" />
+          <Meter label="Resonance" value={state.resonance} kind="resonance" />
+        </div>
+        <Banner title={scene.title} kicker={`Scene ${scene.sceneNumber} of ${scene.totalScenes}`} animateKey={sceneKey} />
         <nav className="top-actions" aria-label="Game">
-          <button type="button" className="mini drawer-toggle" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}>♪ Sound</button>
-          <button type="button" className="mini" onClick={() => setJournalOpen(true)}>Journal</button>
-          <button type="button" className="mini" onClick={() => setPaused(true)}>Pause</button>
+          <button type="button" className="icon-btn" aria-expanded={soundOpen} aria-label="Sound settings" title="Sound (S)" onClick={() => setSoundOpen(!soundOpen)}>♪</button>
+          <button type="button" className="icon-btn" aria-label="Journal" title="Journal (J)" onClick={() => setJournalOpen(true)}>✎</button>
+          <button type="button" className="icon-btn" aria-pressed={peek} aria-label={peek ? 'Show the story' : 'View the scene'} title="View scene (V)" onClick={() => setPeek(!peek)}>{peek ? '☰' : '◉'}</button>
+          <button type="button" className="icon-btn" aria-label="Pause" title="Pause (P)" onClick={() => setPaused(true)}>❚❚</button>
         </nav>
       </header>
 
-      <div className="story-layout">
-        <section className="story-panel" aria-label="Story">
-          {feedback && <p className="feedback" role="status" key={`fb-${sceneKey}`}>{feedback}</p>}
+      <AnimatePresence>
+        {feedback && !peek && (
+          <motion.p key={`fb-${sceneKey}`} className="feedback" role="status"
+            initial={{ opacity: 0, y: -18, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.6, delay: 0.5, ease: [0.2, 0.9, 0.3, 1.3] }}>
+            <span aria-hidden="true">✦</span> {feedback}
+          </motion.p>
+        )}
+      </AnimatePresence>
+
+      <SoundPanel open={soundOpen} onClose={() => setSoundOpen(false)} />
+
+      <AnimatePresence mode="wait">
+        <motion.section
+          key={sceneKey} className="story-panel parchment" aria-label="Story"
+          initial={{ opacity: 0, y: 60, rotateX: -18 }} animate={{ opacity: 1, y: 0, rotateX: 0 }} exit={{ opacity: 0, y: 40, rotateX: 14 }}
+          transition={{ duration: 0.6, ease: [0.2, 0.9, 0.25, 1] }}
+        >
+          <span className="parchment-corner tl" aria-hidden="true" /><span className="parchment-corner tr" aria-hidden="true" />
+          <span className="parchment-corner bl" aria-hidden="true" /><span className="parchment-corner br" aria-hidden="true" />
           <Prose text={scene.text} sceneKey={sceneKey} />
-          <p className="atmosphere" key={`atm-${sceneKey}-${state.mood}`}>♪ {scene.atmosphereLine}</p>
+          <p className="atmosphere" key={`atm-${state.mood}`}><span aria-hidden="true">♪</span> {scene.atmosphereLine}</p>
 
           {choices.length > 0 && (
-            <div className="choices" role="group" aria-label={scene.nodeId === 'S4' ? 'Choose a future for Lumen' : 'What do you do?'}>
+            <div className={`choices choices-${choices.length}`} role="group" aria-label={scene.nodeId === 'S4' ? 'Choose a future for Lumen' : 'What do you do?'}>
               {choices.map((c, i) => (
                 <ChoiceButton key={c.id} choice={c} index={i} disabled={pending} onChoose={(choice, at) => void choose(choice, at)} />
               ))}
@@ -75,15 +119,17 @@ export function StoryScreen() {
               <button type="button" className="btn btn-primary" onClick={() => void openJourney()}>View your journey card</button>
             </div>
           )}
-        </section>
-
-        <SoundPanel />
-      </div>
+          <p className="motif-line" title="Your motif and the arrangement around it">
+            <span aria-hidden="true">♪</span> <b>{state.motifName}</b> <span>{MOTIFS[state.motifId].noteNames}</span>
+            <i>{soundMode === 'quiet' ? 'Shown' : 'Playing'}: {view.musicLabel}</i>
+          </p>
+        </motion.section>
+      </AnimatePresence>
 
       <footer className="status-bar">
         <span>Saved at this scene.</span>
         <span>Music and visual signals describe each event.</span>
-        <span className="keys" aria-hidden="true">1–3 choose · J journal · P pause</span>
+        <span className="keys" aria-hidden="true">1–3 choose · S sound · J journal · V view · P pause</span>
       </footer>
 
       <Journal />

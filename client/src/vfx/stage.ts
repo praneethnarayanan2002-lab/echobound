@@ -15,6 +15,8 @@ type RenderFn = (interp: number, time: number, frameMs: number) => void;
  */
 class VfxStage {
   app: Application | null = null;
+  /** Painted scene plates and their live lights. Graded, relit, and bent by shockwaves. */
+  bg = new Container();
   /** Everything additive and glowing goes here; bloom is applied to this layer. */
   fx = new Container();
   /** Unfiltered layer drawn above fx (crisp cores, debug). */
@@ -67,13 +69,23 @@ class VfxStage {
       this.fx.filters = [this.bloom];
       // A filter area equal to the screen avoids recomputing bounds for thousands of particles.
       this.fx.filterArea = app.screen;
-      app.stage.addChild(this.fx, this.top);
+      app.stage.addChild(this.bg, this.fx, this.top);
 
       app.ticker.add((ticker) => this.frame(ticker.elapsedMS));
-      document.addEventListener('visibilitychange', () => {
+      // Rendering pauses while the tab is hidden. In development, `?keepalive` keeps the loop
+      // running from a timer instead, so behaviour can be inspected in a background pane.
+      const keepAlive = import.meta.env.DEV && new URLSearchParams(window.location.search).has('keepalive');
+      let timer: number | null = null;
+      const onVisibility = () => {
         if (!this.app) return;
-        if (document.hidden) this.app.ticker.stop(); else { this.acc = 0; this.app.ticker.start(); }
-      });
+        if (timer !== null) { window.clearInterval(timer); timer = null; }
+        if (document.hidden) {
+          this.app.ticker.stop();
+          if (keepAlive) timer = window.setInterval(() => this.app?.ticker.update(performance.now()), 16);
+        } else { this.acc = 0; this.app.ticker.start(); }
+      };
+      document.addEventListener('visibilitychange', onVisibility);
+      if (document.hidden) onVisibility();
       this.ready = true;
     })();
     return this.initPromise;

@@ -1,4 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { audio } from './audio/engine';
+import { backdrop } from './scene/backdrop';
+import { Foreground } from './scene/Foreground';
+import { SCENES, type SceneId } from './scene/scenes';
 import { JourneyScreen } from './screens/JourneyScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { SpikePage } from './screens/SpikePage';
@@ -10,16 +14,40 @@ import { stage } from './vfx/stage';
 
 const isSpike = new URLSearchParams(window.location.search).has('spike');
 
+// Development only: a handle on the live singletons for inspection from the console.
+if (import.meta.env.DEV) {
+  (window as unknown as Record<string, unknown>).__echobound = { backdrop, stage, audio, game: useGame };
+}
+
+function useTall(): boolean {
+  const [tall, setTall] = useState(() => window.innerWidth / window.innerHeight < 1.3);
+  useEffect(() => {
+    const on = () => setTall(window.innerWidth / window.innerHeight < 1.3);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return tall;
+}
+
 function Game() {
   const screen = useGame((s) => s.screen);
+  const view = useGame((s) => s.view);
   const error = useGame((s) => s.error);
   const boot = useGame((s) => s.boot);
   const clearError = useGame((s) => s.clearError);
   const reducedMotion = useGame((s) => s.settings.reducedMotion);
   const host = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const tall = useTall();
+
+  const sceneId: SceneId =
+    screen === 'title' ? (tall ? 'titleTall' : 'title') : screen === 'setup' ? 'setup' : screen === 'journey' ? 'journey' : (view?.state.currentNode ?? 'title');
 
   useEffect(() => { void boot(); }, [boot]);
-  useEffect(() => { void stage.init(host.current!); }, []);
+  useEffect(() => { void stage.init(host.current!).then(() => backdrop.init(root.current!)); }, []);
+  useEffect(() => { backdrop.show(sceneId); }, [sceneId]);
+  useEffect(() => { backdrop.setMood(screen === 'story' && view ? view.state.mood : null); }, [screen, view]);
+  useEffect(() => { backdrop.still = reducedMotion; }, [reducedMotion]);
   useEffect(() => {
     debugExtras['scene'] = () => {
       const v = useGame.getState().view;
@@ -29,12 +57,14 @@ function Game() {
   }, []);
 
   return (
-    <div className={`game-root ${reducedMotion ? 'reduced-motion' : ''}`}>
+    <div ref={root} className={`game-root scene-${sceneId} ${reducedMotion ? 'reduced-motion' : ''}`}>
       <div ref={host} className="vfx-host" />
+      <Foreground kind={SCENES[sceneId].foreground} sceneKey={sceneId} />
+      <div className="scene-vignette" aria-hidden="true" />
       <div className="ui-layer">
-        {screen === 'title' && <TitleScreen />}
+        {screen === 'title' && <TitleScreen tall={tall} />}
         {screen === 'setup' && <SetupScreen />}
-        {screen === 'story' && <StoryScreen />}
+        {screen === 'story' && view && <StoryScreen tall={tall} />}
         {screen === 'journey' && <JourneyScreen />}
       </div>
       {error && (

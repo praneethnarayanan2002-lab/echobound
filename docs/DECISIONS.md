@@ -64,6 +64,23 @@ scenes, storybook lettering, parchment UI. The master prompt's "inline SVG scene
 replaced by painted plates rendered on the Pixi canvas (so lightning can relight them and
 shockwaves can bend them), with crisp SVG foreground silhouettes and DOM UI above.
 
+## 2026-11-10 — Lights are detected from the paintings
+`tools/prepare_art.py` finds warm near-white cores in each plate and writes their positions
+to JSON. The backdrop lays an additive, flickering glow sprite on each one, so painted
+lanterns and windows are alive without hand-placing hundreds of points.
+
+## 2026-11-10 — The camera respects the UI's clear area
+The story panel covers part of the screen. The backdrop is told the center of the area left
+clear and holds each scene's focus point there, easing between layouts. Subjects stay in view.
+
+## 2026-11-10 — No SVG filter over animated groups
+A drop-shadow filter on the whole foreground group re-rendered a full-screen filter every
+frame and stalled the page in the grove. Removed; the grove now holds 60 fps (worst 18 ms).
+
+## 2026-11-10 — Dev-only `?keepalive`
+Rendering pauses when the tab is hidden. In development `?keepalive` drives the loop from a
+timer so behaviour can be inspected in a background pane. It is compiled out of production.
+
 ---
 
 # Phase reports
@@ -102,3 +119,19 @@ quiet-mode run through a locked Restore to the Quiet ending, journey card, and r
 No console errors. 148 server tests still pass.
 **Cut:** nothing. Visuals are deliberately plain; the art pass is Phase 4.
 **Debt:** no automated browser test yet; the playthroughs above were driven by hand.
+
+## Phase 4 — World
+**Built:** art pipeline (plates, UI crops, automatic light detection), painted backdrop on
+the Pixi canvas with cover-fit camera, pointer parallax, slow drift, crossfades, live
+flickering lights, and a 1.5 s mood re-grade; SVG foreground silhouettes with their own
+parallax depth and sway; the Lantern Grove built from layers; the storybook UI (Cinzel
+Decorative / Cinzel / EB Garamond, parchment panels, plaque banners, amber, mint and lilac
+buttons, liquid-light meters, magic lettering, word-by-word glowing prose); journey card
+with dawn artwork, milestone cards, and a layer chart.
+**Verified in a browser at 1440x900 and 375x812:** every screen and scene looked at
+directly; grove at 60 fps; calm and brave grades visibly different; keyboard play intact.
+148 server tests pass; production build passes.
+**Cut:** the plates are 2x upscales of small concept panels, so they are soft at full
+screen. Higher-resolution source art would drop straight in through the art tool.
+**Debt:** phone layout is usable but not yet tuned (Phase 8). The painted title lettering
+on the cover is hidden on endings by a drawn cloud bank, which Phase 6's real clouds replace.

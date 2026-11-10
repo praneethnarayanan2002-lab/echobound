@@ -4,7 +4,7 @@ has an audible consequence even with AI off:
   station  -> a single bell carries the motif
   grove    -> a pad joins (warmer and fuller once trust exists)
   bridge   -> pulse: a steady low pulse joins / echo: quiet answers follow each lead note
-  tower    -> keeper: her three-note answer in the pad / crystal: high glints over the bell
+  tower    -> keeper: his three-note answer in the pad / crystal: high glints over the bell
   endings  -> restore: everything together / remix: displaced rhythm / quiet: almost nothing
 
 Mood changes density, spacing, and velocity. Preferred instrument nudges the mix.
@@ -65,7 +65,7 @@ def _glints() -> list[dict]:
 def _pad(mood: str, warm: bool, keeper: bool) -> list[dict]:
     v = {"calm": 0.26, "mysterious": 0.28, "brave": 0.34, "hopeful": 0.32}[mood]
     if keeper:
-        # Two-note chords leave room for her answering phrase in bars two and four.
+        # Two-note chords leave room for his answering phrase in bars two and four.
         chords = [ev(0, [57, 64], 4, v), ev(4, [60, 67], 4, v), ev(8, [62, 69], 4, v), ev(12, [57, 64], 4, v)]
         e, g, a = KEEPER_ANSWER
         answer = [ev(5, e + 12, 0.5, 0.34), ev(5.5, g, 0.5, 0.34), ev(6, a, 1.5, 0.36)]

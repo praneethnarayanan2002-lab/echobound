@@ -25,7 +25,6 @@ export function ChoiceButton({ choice, index, disabled, onChoose }: {
         onChoose(choice, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
       }}
     >
-      <span className="choice-key" aria-hidden="true">{index + 1}</span>
       <span className="choice-icon" aria-hidden="true">{choice.locked ? '🔒' : ICON[choice.id] ?? '✦'}</span>
       <span className="choice-body">
         <span className="choice-label">{choice.label}</span>
@@ -34,7 +33,10 @@ export function ChoiceButton({ choice, index, disabled, onChoose }: {
           {choice.requirement && !choice.locked ? ` ${choice.requirement}: met.` : ''}
         </span>
       </span>
-      <span className="choice-effect">{choice.locked ? 'Locked' : choice.effectText}</span>
+      <span className="choice-foot">
+        <span className="choice-effect">{choice.locked ? 'Locked' : choice.effectText}</span>
+        <span className="choice-key" aria-hidden="true">{index + 1}</span>
+      </span>
     </button>
   );
 }
