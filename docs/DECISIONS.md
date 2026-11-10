@@ -33,6 +33,21 @@ An arrangement that has not started sounding is now disposed and replaced.
 `Tone.now()` includes the 100 ms look-ahead. Visual sync is measured with
 `Tone.immediate()`. Measured offset between a note and its visual: about 4 ms average.
 
+## 2026-11-10 — Story engine is pure; storage wraps it
+`server/story/engine.py` has no I/O. `RunService` applies a choice inside one SQLite
+`BEGIN IMMEDIATE` transaction together with the idempotency record, so a duplicate request
+ID or a stale version can never apply a choice twice.
+
+## 2026-11-10 — Prepared music is derived from committed state
+Presets are built from the story state rather than stored per node, so each choice has an
+audible consequence with AI off: grove adds the pad, bridge adds a pulse or echo answers,
+tower adds the keeper's reply or crystal glints. All 2,484 state/mood/instrument/motif
+combinations are validated in tests.
+
+## 2026-11-10 — Errors carry the latest view
+409 (stale version, locked choice, finished run) and 422 (invalid choice) responses include
+the current `view`, so the client can always re-render the truth without a second request.
+
 ---
 
 # Phase reports
@@ -47,3 +62,15 @@ and to zero after Stop; no console errors.
 **Cut:** nothing.
 **Debt:** audible quality of thunder and instruments was tuned from parameters and the
 debug counters, not by a human ear. Needs a listening pass on real speakers.
+
+## Phase 2 — Story engine
+**Built:** eight-node catalog, pure transition engine, authored prose for every node and
+fact variation, state-driven music presets, Python plan validator, SQLite storage, FastAPI
+endpoints (session, runs, choices, scene by version, preferences, journey).
+**Verified:** 148 pytest cases. All 38 legal routes reach an ending in six scenes; the 10
+illegal Restore attempts are refused; invalid choices, duplicate request IDs, stale versions,
+wrong-session access, and cross-origin writes are covered. Three mutation checks (gate
+loosened, idempotency removed, moth mentioned when not rescued) each failed the suite.
+**Cut:** nothing.
+**Debt:** `starlette.testclient` warns that `httpx` is deprecated in favour of `httpx2`;
+the master prompt pins `httpx`, so it stays for now.

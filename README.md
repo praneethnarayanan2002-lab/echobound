@@ -35,7 +35,7 @@ Two terminals, both from `echobound/`:
 ```bash
 # 1. API (inside the venv)
 source .venv/bin/activate
-uvicorn server.app:app --reload --port 8000
+uvicorn server.main:app --reload --port 8000
 ```
 
 ```bash

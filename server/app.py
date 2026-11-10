@@ -1,9 +1,94 @@
 """ECHOBOUND API. The server owns story state; the client never computes scores."""
-from fastapi import FastAPI
+from __future__ import annotations
 
-app = FastAPI(title="ECHOBOUND", version="0.1.0")
+from typing import Optional
+from urllib.parse import urlparse
+
+from fastapi import Cookie, Depends, FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+
+from .config import Settings
+from .service import ApiError, RunService
+from .storage.db import Database
+from .story.models import ChoiceRequest, CreateRunRequest, JourneyView, PreferencesRequest, RunView
+
+COOKIE = "echobound_session"
+UNSAFE = {"POST", "PATCH", "PUT", "DELETE"}
 
 
-@app.get("/api/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def create_app(settings: Optional[Settings] = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    db = Database(settings.database_path)
+    service = RunService(db)
+
+    app = FastAPI(title="ECHOBOUND", version="0.2.0")
+    app.state.settings = settings
+    app.state.db = db
+    app.state.service = service
+
+    @app.middleware("http")
+    async def same_origin_guard(request: Request, call_next):
+        # Browsers send Origin on cross-site writes. Anything that is not our own host is refused.
+        if request.method in UNSAFE:
+            origin = request.headers.get("origin")
+            if origin:
+                host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+                if urlparse(origin).netloc != host:
+                    return JSONResponse({"error": "cross_origin", "message": "Cross-origin requests are not allowed."}, status_code=403)
+        return await call_next(request)
+
+    @app.exception_handler(ApiError)
+    async def api_error_handler(_: Request, exc: ApiError):
+        body: dict = {"error": exc.code, "message": exc.message}
+        if exc.view is not None:
+            body["view"] = exc.view.model_dump(mode="json")
+        return JSONResponse(body, status_code=exc.status)
+
+    def session_id(token: Optional[str] = Cookie(default=None, alias=COOKIE)) -> str:
+        sid = service.session_from_token(token)
+        if sid is None:
+            raise ApiError(401, "no_session", "Start a session first.")
+        return sid
+
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"status": "ok", "ai": settings.use_ai}
+
+    @app.post("/api/session")
+    def start_session(response: Response, token: Optional[str] = Cookie(default=None, alias=COOKIE)) -> dict:
+        """Anonymous guest session. Reuses a valid cookie; otherwise issues a new one."""
+        existing = service.session_from_token(token)
+        if existing:
+            latest = service.latest_run(existing)
+            return {"ok": True, "resumed": True, "latestRunId": latest.runId if latest else None}
+        _, new_token = service.create_session()
+        response.set_cookie(COOKIE, new_token, httponly=True, samesite="strict", secure=settings.cookie_secure,
+                            max_age=60 * 60 * 24 * 30, path="/")
+        return {"ok": True, "resumed": False, "latestRunId": None}
+
+    @app.post("/api/runs", response_model=RunView)
+    def create_run(req: CreateRunRequest, sid: str = Depends(session_id)) -> RunView:
+        return service.create_run(sid, req)
+
+    @app.get("/api/runs/{run_id}", response_model=RunView)
+    def get_run(run_id: str, sid: str = Depends(session_id)) -> RunView:
+        return service.get_run(sid, run_id)
+
+    @app.post("/api/runs/{run_id}/choices", response_model=RunView)
+    def choose(run_id: str, req: ChoiceRequest, sid: str = Depends(session_id)) -> RunView:
+        return service.choose(sid, run_id, req)
+
+    @app.get("/api/runs/{run_id}/scenes/{version}")
+    def scene(run_id: str, version: int, sid: str = Depends(session_id)) -> dict:
+        return service.scene_at(sid, run_id, version)
+
+    @app.patch("/api/runs/{run_id}/preferences", response_model=RunView)
+    def preferences(run_id: str, req: PreferencesRequest, sid: str = Depends(session_id)) -> RunView:
+        return service.set_preferences(sid, run_id, req)
+
+    @app.get("/api/runs/{run_id}/journey", response_model=JourneyView)
+    def journey(run_id: str, sid: str = Depends(session_id)) -> JourneyView:
+        return service.journey(sid, run_id)
+
+    return app
+
