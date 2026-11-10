@@ -1,0 +1,51 @@
+:root {
+  --ink: #0b0a1e;
+  --night: #15123a;
+  --violet: #3a2a78;
+  --amber: #ffb84a;
+  --gold: #ffd98a;
+  --cyan: #5ef3ff;
+  --teal: #37d6b5;
+  --magenta: #ff5fa8;
+  --coral: #ff8566;
+  --paper: #f3ecff;
+  --panel: rgba(22, 18, 58, 0.55);
+  --edge: rgba(150, 220, 255, 0.45);
+  color-scheme: dark;
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  color: var(--paper);
+  background: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, #2a1f66 0%, #15123a 45%, #07061a 100%); }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.45; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+
+.vfx-host { position: absolute; inset: 0; pointer-events: none; }
+.debug-overlay {
+  position: fixed; top: 8px; right: 8px; z-index: 100; margin: 0; padding: 8px 10px;
+  font: 11px/1.45 ui-monospace, Menlo, monospace; color: #b6ffd9;
+  background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(120, 255, 200, 0.25); border-radius: 6px;
+  pointer-events: none; white-space: pre;
+}
+
+.spike-root { position: relative; height: 100%; overflow: auto; }
+.spike-flash { position: fixed; inset: 0; opacity: 0; pointer-events: none; mix-blend-mode: screen; }
+.spike-panel {
+  position: relative; z-index: 2; max-width: 640px; margin: 4vh auto; padding: 24px 28px;
+  background: var(--panel); border: 1px solid var(--edge); border-radius: 16px;
+  backdrop-filter: blur(10px); box-shadow: 0 0 32px rgba(94, 243, 255, 0.12);
+}
+.spike-panel h1 { margin: 0 0 8px; letter-spacing: 0.18em; font-size: 26px; }
+.spike-panel h1 span { font-size: 13px; letter-spacing: 0.05em; opacity: 0.7; margin-left: 10px; }
+.spike-panel h2 { font-size: 15px; margin: 18px 0 6px; color: var(--gold); }
+.spike-panel p { margin: 6px 0; font-size: 14px; line-height: 1.5; }
+.spike-panel .hint { opacity: 0.65; font-size: 12.5px; }
+.spike-panel .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.spike-panel button {
+  padding: 8px 14px; border-radius: 10px; border: 1px solid var(--edge);
+  background: rgba(94, 243, 255, 0.08); transition: transform 0.15s ease, background 0.15s ease;
+}
+.spike-panel button:hover:not(:disabled) { transform: translateY(-2px); background: rgba(94, 243, 255, 0.18); }
