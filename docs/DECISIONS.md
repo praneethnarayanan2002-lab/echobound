@@ -387,8 +387,9 @@ The author could not hear a voice in the song. Meters on the singers and on the 
 showed the voice 20 to 25 dB under where it needed to be: narrow formant bands pass little
 of the source. The singers were raised about 20 dB and the accompaniment pulled back 3 to
 4 dB, so the voice now leads. `SongPlayer.levels()` keeps the meters for checking balance.
-**Verified:** voice level read -11 to -20 dB during sung lines after the change, master
-peak 0.78 before a final 5 dB trim, no console errors. **Not verified:** how it sounds.
+**Verified:** before the change the voice read -33 to -43 dB; after it, -6 to -15 dB during
+sung lines with a master peak of 0.78 and no console errors. A further 5 dB trim was then
+applied to the voices and not re-measured. **Not verified:** how it sounds.
 The voice sings vowels on pitch and cannot pronounce words; real sung vocals need
 generated or recorded audio (options and costs are in `Echobound_Asset_List.md`).
 
