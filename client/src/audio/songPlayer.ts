@@ -23,6 +23,8 @@ export class SongPlayer {
   private voices: Partial<Record<'bell' | 'pad' | 'pulse', Voice>> = {};
   private singers: Partial<Record<'lead' | 'second' | 'choir', SingingVoice>> = {};
   private instGains: Tone.Gain[] = [];
+  private voiceMeter: Tone.Meter | null = null;
+  private bandMeter: Tone.Meter | null = null;
   private bellAt = 0;
   private bellRung = false;
 
@@ -37,16 +39,21 @@ export class SongPlayer {
     audio.stopMusic(0.9);
     const fader = new Tone.Gain(0).connect(audio.musicDuck);
     this.fader = fader;
-    const hall = new Tone.Reverb({ decay: 3.4, preDelay: 0.03, wet: 0.36 }).connect(fader);
+    const hall = new Tone.Reverb({ decay: 3.0, preDelay: 0.03, wet: 0.28 }).connect(fader);
     this.reverb = hall;
     await hall.ready;
     if (this.stopped) return;
+    this.voiceMeter = new Tone.Meter({ smoothing: 0.9 });
+    this.bandMeter = new Tone.Meter({ smoothing: 0.9 });
+    hall.connect(this.voiceMeter);
 
-    const levels = { bell: -15, pad: -17, pulse: -13 } as const;
+    // The band sits under the singers: this is a song with accompaniment, not the other way round.
+    const levels = { bell: -19, pad: -20, pulse: -15 } as const;
     for (const id of ['bell', 'pad', 'pulse'] as const) {
       const v = createVoice(id);
       const g = new Tone.Gain(Tone.dbToGain(levels[id])).connect(audio.rack.inputs[id]);
       v.output.connect(g);
+      g.connect(this.bandMeter);
       this.voices[id] = v;
       this.instGains.push(g);
     }
@@ -93,6 +100,12 @@ export class SongPlayer {
     return songBeat(this.song, this.quietSeconds - 0.5);
   }
 
+  /** Loudness of the singers and of the instruments, in decibels, for checking the balance. */
+  levels(): { voice: number; band: number } | null {
+    if (!this.voiceMeter || !this.bandMeter) return null;
+    return { voice: Math.round(this.voiceMeter.getValue() as number), band: Math.round(this.bandMeter.getValue() as number) };
+  }
+
   get finished(): boolean { return this.beat() >= this.song.totalBeats; }
 
   /** Stop now (skip, or leaving the screen) and release everything after a short fade. */
@@ -112,6 +125,8 @@ export class SongPlayer {
       for (const s of Object.values(this.singers)) s?.dispose();
       for (const g of this.instGains) g.dispose();
       this.reverb?.dispose();
+      this.voiceMeter?.dispose();
+      this.bandMeter?.dispose();
       fader?.dispose();
     };
     if (this.sounding) window.setTimeout(release, 700); else release();

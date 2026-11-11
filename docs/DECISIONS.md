@@ -382,3 +382,13 @@ crystal and echo variants, and the phone layout of the song were not looked at.
 **Debt:** a listening pass and a mix pass on the song; the bell cutout is enlarged three
 times from a corner of one plate and is slightly soft (a clean bell is on the art wishlist).
 
+## 2026-11-11 — The singing voice was inaudible
+The author could not hear a voice in the song. Meters on the singers and on the instruments
+showed the voice 20 to 25 dB under where it needed to be: narrow formant bands pass little
+of the source. The singers were raised about 20 dB and the accompaniment pulled back 3 to
+4 dB, so the voice now leads. `SongPlayer.levels()` keeps the meters for checking balance.
+**Verified:** voice level read -11 to -20 dB during sung lines after the change, master
+peak 0.78 before a final 5 dB trim, no console errors. **Not verified:** how it sounds.
+The voice sings vowels on pitch and cannot pronounce words; real sung vocals need
+generated or recorded audio (options and costs are in `Echobound_Asset_List.md`).
+

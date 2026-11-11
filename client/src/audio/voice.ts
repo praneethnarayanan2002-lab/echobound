@@ -33,9 +33,11 @@ export interface VoiceShape {
   volumeDb: number;
 }
 
-export const LEAD_VOICE: VoiceShape = { throat: 1.0, detuneCents: 6, vibratoHz: 5.2, vibratoCents: 14, attack: 0.05, release: 0.22, width: 0, volumeDb: -9 };
-export const KEEPER_VOICE: VoiceShape = { throat: 0.82, detuneCents: 5, vibratoHz: 4.6, vibratoCents: 11, attack: 0.07, release: 0.28, width: 0, volumeDb: -10 };
-export const CHOIR_VOICE: VoiceShape = { throat: 1.08, detuneCents: 13, vibratoHz: 4.9, vibratoCents: 9, attack: 0.3, release: 0.9, width: 2, volumeDb: -17 };
+// Levels were set by measurement: narrow formant bands pass little of the source, so the singers
+// need far more gain than an instrument to sit in front of the band.
+export const LEAD_VOICE: VoiceShape = { throat: 1.0, detuneCents: 6, vibratoHz: 5.2, vibratoCents: 16, attack: 0.045, release: 0.22, width: 1, volumeDb: -1 };
+export const KEEPER_VOICE: VoiceShape = { throat: 0.82, detuneCents: 5, vibratoHz: 4.6, vibratoCents: 11, attack: 0.07, release: 0.28, width: 0, volumeDb: -3 };
+export const CHOIR_VOICE: VoiceShape = { throat: 1.08, detuneCents: 13, vibratoHz: 4.9, vibratoCents: 9, attack: 0.3, release: 0.9, width: 2, volumeDb: -11 };
 
 /** One monophonic singer. */
 class Singer {
@@ -51,7 +53,7 @@ class Singer {
     const out = new Tone.Gain(Tone.dbToGain(shape.volumeDb)).connect(destination);
     const air = new Tone.Filter({ type: 'lowpass', frequency: 5200, rolloff: -12 }).connect(out);
     this.env = new Tone.AmplitudeEnvelope({ attack: shape.attack, decay: 0.12, sustain: 0.85, release: shape.release }).connect(air);
-    const source = new Tone.Gain(0.5);
+    const source = new Tone.Gain(1.6);
     FORMANTS.a.forEach((f, i) => {
       const band = new Tone.Filter({ type: 'bandpass', frequency: f * shape.throat, Q: FORMANT_Q[i] });
       const level = new Tone.Gain(FORMANT_GAIN[i]).connect(this.env);
