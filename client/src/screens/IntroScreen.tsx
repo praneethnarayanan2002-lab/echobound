@@ -3,8 +3,9 @@ import { audio } from '../audio/engine';
 import { useGame } from '../state/store';
 
 /**
- * The opening cinematic. It plays once a new journey begins, with narration when sound is
- * on and captions when it is not. Skip, Escape, Enter, or the end of the film moves on.
+ * The opening film, and the only one the game plays in full. It runs when a new journey
+ * begins (or from "Watch the intro" on the title), with narration when sound is on and
+ * captions when it is not. Skip, Escape, Enter, or the end of the film moves on.
  */
 export function IntroScreen() {
   const finish = useGame((s) => s.finishIntro);
@@ -13,6 +14,7 @@ export function IntroScreen() {
   const ref = useRef<HTMLVideoElement>(null);
   const quiet = soundMode === 'quiet' || settings.muted;
   const [captions, setCaptions] = useState(quiet);
+  const [silent, setSilent] = useState(quiet);
   const [progress, setProgress] = useState(0);
   const [leaving, setLeaving] = useState(false);
 
@@ -30,12 +32,14 @@ export function IntroScreen() {
     audio.hush(true);
     v.muted = quiet;
     v.volume = Math.min(1, settings.master);
-    v.play().catch(() => { v.muted = true; v.play().catch(leave); });
+    v.play().catch(() => { v.muted = true; setSilent(true); setCaptions(true); v.play().catch(leave); });
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); leave(); } };
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('keydown', onKey); audio.hush(false); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => { if (ref.current) ref.current.muted = silent; }, [silent]);
 
   useEffect(() => {
     const track = ref.current?.textTracks[0];
@@ -55,6 +59,7 @@ export function IntroScreen() {
       </video>
       <div className="intro-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, progress * 100)}%` }} /></div>
       <div className="intro-controls">
+        <button type="button" className="mini" aria-pressed={!silent} onClick={() => setSilent(!silent)}>Sound: {silent ? 'off' : 'on'}</button>
         <button type="button" className="mini" aria-pressed={captions} onClick={() => setCaptions(!captions)}>Captions: {captions ? 'on' : 'off'}</button>
         <button type="button" className="btn btn-night" onClick={leave} autoFocus>Skip intro</button>
       </div>

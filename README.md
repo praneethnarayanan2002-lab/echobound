@@ -136,11 +136,16 @@ anchor are in `client/src/scene/scenes.ts`.
 
 ### Films
 
-`client/public/video/` holds four films from the art pack. `intro.mp4` plays when a new
-journey begins (narrated with sound on, captioned in quiet mode, always skippable). Short
-silent excerpts of `homecoming.mp4` and `across-lumen.mp4` play as montages between the
-station and the grove, and between the bridge and the tower. All four can be watched from
-**Cinematics** on the title screen. Reduced motion skips the montages.
+The game plays one film in full: `client/public/video/intro.mp4`, the 28-second opening
+(intro v3 with its sound-design pass). It runs when a new journey begins, narrated with
+sound on and captioned in quiet mode, with **Skip intro**, a sound toggle, and a captions
+toggle. When it ends or is skipped, the game starts. **Watch the intro** on the title
+screen replays it.
+
+The earlier films are not shipped. Two short silent pieces of their footage remain as
+montages: `clip-descent.mp4` between the station and the grove, and `clip-crossing.mp4`
+between the bridge and the tower. `tools/prepare_art.py` cuts them from the art pack with
+macOS `avconvert`. Reduced motion skips the montages.
 
 ### Lettering
 

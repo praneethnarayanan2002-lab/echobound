@@ -153,6 +153,14 @@ The intro needs a user gesture for sound, so it plays right after "Begin". Monta
 muted (the game's music continues underneath), cover the scene change, start only if the
 video is ready within 2.6 s, and are skipped by any key or click. Reduced motion skips them.
 
+## 2026-11-11 — One film only: the intro
+The author asked for the intro (v3) to be the only video: it plays, it can be skipped, and
+then the game begins. The cinematics gallery and the three other full films were removed.
+Their footage survives only as the two silent montage clips, cut down to the seconds used
+(about 6 MB together instead of 38 MB). The intro now uses the newer `intro-v3-sfx` file
+from the art pack: the same picture as v3 with an added sound-effects pass. The title
+screen keeps one small "Watch the intro" button so a returning player can see it again.
+
 ## 2026-11-11 — Staying on one renderer
 Three.js and Blender were offered. The game is 2D painted art with particles, shaders, and
 filters, all of which the existing Pixi WebGL pipeline already does. A second renderer would
@@ -322,3 +330,8 @@ unit-simple but was not exercised under real load); background suspend and resum
 sound actually playing.
 **Cut:** nothing.
 **Debt:** the phone sound drawer was only seen mid-animation in the throttled preview pane.
+
+### Phase 8 addendum — films
+**Built:** intro-only video flow; gallery removed; montage clips trimmed; sound toggle on
+the intro. **Verified:** 154 pytest cases pass (six real-browser runs, one new: no gallery, "Watch the intro" returns to the title, and the end of the film opens the theme screen); 28 client tests pass; the intro was watched playing with sound on in a browser.
+**Not verified:** the intro's new sound mix was not listened to.

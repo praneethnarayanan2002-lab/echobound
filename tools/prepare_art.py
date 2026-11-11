@@ -14,6 +14,7 @@ from pathlib import Path
 
 import json
 import shutil
+import subprocess
 
 from PIL import Image
 
@@ -68,13 +69,34 @@ PROPS = {
 
 CARDS = {"card_little_lantern": "cards/little-lantern", "card_night_window": "cards/night-window", "card_river_letter": "cards/river-letter"}
 
-# Game video name -> (file in the art pack's video/ folder, poster, captions or None).
-VIDEOS = {
-    "intro": ("intro-v3/echobound-intro-v3-web.mp4", "intro-v3/echobound-intro-v3-poster.jpg", "intro-v3/echobound-intro-v3.en.vtt"),
-    "homecoming": ("intro-v2/echobound-intro-v2-web.mp4", "intro-v2/echobound-intro-v2-poster.jpg", "intro-v2/echobound-intro-v2.en.vtt"),
-    "first-cut": ("echobound-intro-web.mp4", "echobound-intro-poster.jpg", None),
-    "across-lumen": ("genjutsu-cinematic/echobound-cinematic-web.mp4", "genjutsu-cinematic/echobound-cinematic-poster.jpg", None),
+# The one film the game plays in full: the opening (intro v3 with its sound-design pass).
+# (video, poster, captions), all inside the art pack's video/ folder.
+INTRO = (
+    "intro-v3-sfx/echobound-intro-v3-sfx.mp4",
+    "intro-v3-sfx/echobound-intro-v3-sfx-poster.jpg",
+    "intro-v3-sfx/echobound-intro-v3-sfx.en.vtt",
+)
+
+# A few seconds of footage cut from the earlier films, shown silently between two places.
+# Clip name -> (source film, start second, length in seconds).
+CLIPS = {
+    "clip-descent": ("intro-v2/echobound-intro-v2-web.mp4", 20.3, 4.6),
+    "clip-crossing": ("genjutsu-cinematic/echobound-cinematic-web.mp4", 8.8, 5.9),
 }
+
+
+def cut_clip(src: Path, out: Path, start: float, length: float) -> bool:
+    """Trim a clip with macOS's built-in avconvert. Returns False where that tool is missing."""
+    tool = shutil.which("avconvert")
+    if not tool or not src.exists():
+        return False
+    done = subprocess.run(
+        [tool, "--source", str(src), "--output", str(out), "--preset", "Preset960x540",
+         "--start", str(start), "--duration", str(length), "--replace"],
+        capture_output=True, text=True,
+    )
+    return done.returncode == 0 and out.exists()
+
 
 def save(img: Image.Image, name: str, quality: int = 86) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
@@ -178,14 +200,19 @@ def main() -> None:
     title = title.crop(title.getbbox())
     save(title.resize((1600, round(1600 * title.size[1] / title.size[0])), Image.LANCZOS), "title", quality=92)
 
-    # Cinematics are copied as they are.
+    # The opening film is copied as it is. Montage footage is cut down to the seconds used.
     vout = ROOT / "client" / "public" / "video"
     vout.mkdir(parents=True, exist_ok=True)
-    for out_name, (video, poster, captions) in VIDEOS.items():
-        for src, ext in ((video, ".mp4"), (poster, ".jpg"), (captions, ".en.vtt")):
-            if src and (ART / "video" / src).exists():
-                shutil.copyfile(ART / "video" / src, vout / f"{out_name}{ext}")
-        print(f"video {out_name:14s} {(vout / (out_name + '.mp4')).stat().st_size // 1024} KB")
+    for src, ext in zip(INTRO, (".mp4", ".jpg", ".en.vtt")):
+        if (ART / "video" / src).exists():
+            shutil.copyfile(ART / "video" / src, vout / f"intro{ext}")
+    print(f"video intro          {(vout / 'intro.mp4').stat().st_size // 1024} KB")
+    for name, (film, start, length) in CLIPS.items():
+        out = vout / f"{name}.mp4"
+        if cut_clip(ART / "video" / film, out, start, length):
+            print(f"video {name:14s} {out.stat().st_size // 1024} KB")
+        else:
+            print(f"video {name:14s} not cut (needs macOS avconvert and the source film); keeping the committed clip")
 
     scene_dir = ROOT / "client" / "src" / "scene"
     (scene_dir / "lights.generated.json").write_text(json.dumps(lights, separators=(",", ":")) + "\n")

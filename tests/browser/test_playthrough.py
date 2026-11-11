@@ -180,3 +180,28 @@ def test_pause_journal_and_the_intro_film(browser, base_url):
     page.keyboard.press("Escape")
     assert errors == []
     context.close()
+
+
+def test_the_intro_is_the_only_film_and_leads_into_the_game(browser, base_url):
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base_url)
+    # No film gallery: the title offers the intro and nothing else.
+    assert page.get_by_role("button", name="Cinematics").count() == 0
+    page.get_by_role("button", name="Watch the intro").click()
+    video = page.locator("video.intro-video")
+    video.wait_for()
+    assert video.evaluate("v => v.getAttribute('src')") == "/video/intro.mp4"
+    page.get_by_role("button", name="Skip intro").click()
+    page.get_by_role("button", name="Begin in quiet mode").wait_for()   # back on the title
+    # A new journey plays the film, and the end of the film starts the game.
+    page.get_by_role("button", name="Begin in quiet mode").click()
+    video.wait_for()
+    page.wait_for_function("document.querySelector('video.intro-video').readyState >= 1")
+    video.evaluate("v => { v.currentTime = v.duration - 0.3; v.play(); }")
+    page.get_by_role("heading", name="Choose a Theme").wait_for(timeout=10000)
+    assert page.locator("video.intro-video").count() == 0
+    assert errors == []
+    context.close()

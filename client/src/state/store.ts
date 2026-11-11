@@ -13,8 +13,8 @@ export interface MontageCue { src: string; start: number; end: number; caption: 
 
 /** Which film plays between which two places. */
 const MONTAGES: Record<string, Omit<MontageCue, 'onCovered'>> = {
-  'S0>S1': { src: '/video/homecoming.mp4', start: 20.3, end: 24.5, caption: 'Down from the station, toward the grove' },
-  'S2>S3': { src: '/video/across-lumen.mp4', start: 8.8, end: 14.3, caption: 'Across the glass, to the tower door' },
+  'S0>S1': { src: '/video/clip-descent.mp4', start: 0, end: 4.2, caption: 'Down from the station, toward the grove' },
+  'S2>S3': { src: '/video/clip-crossing.mp4', start: 0, end: 5.5, caption: 'Across the glass, to the tower door' },
 };
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 
@@ -87,6 +87,9 @@ interface GameStore {
 
   boot: () => Promise<void>;
   finishIntro: () => void;
+  /** Play the opening film again from the title screen; it returns there when it ends. */
+  watchIntro: () => void;
+  introReturn: 'setup' | 'title';
   clearMontage: () => void;
   begin: (mode: 'sound' | 'quiet', resume: boolean) => Promise<void>;
   startRun: (motifId: MotifId, motifName: string, mood: Mood, instrument: InstrumentId) => Promise<void>;
@@ -157,14 +160,16 @@ export const useGame = create<GameStore>((set, get) => ({
         gameEvents.emit({ type: 'scene-enter', nodeId: saved.state.currentNode, from: null, view: saved, resumed: true });
       } else {
         // A new journey opens with the film.
-        set({ soundMode: mode, screen: 'intro', starting: false });
+        set({ soundMode: mode, screen: 'intro', introReturn: 'setup', starting: false });
       }
     } catch (e) {
       set({ starting: false, error: `Sound could not start: ${(e as Error).message}` });
     }
   },
 
-  finishIntro: () => { if (get().screen === 'intro') set({ screen: 'setup' }); },
+  introReturn: 'setup',
+  watchIntro: () => { if (get().screen === 'title') set({ screen: 'intro', introReturn: 'title' }); },
+  finishIntro: () => { if (get().screen === 'intro') set({ screen: get().introReturn, introReturn: 'setup' }); },
   clearMontage: () => set({ montage: null }),
 
   startRun: async (motifId, motifName, mood, instrument) => {
