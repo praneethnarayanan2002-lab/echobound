@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import json
+import shutil
 
 from PIL import Image
 
@@ -35,20 +36,45 @@ PLATES = {
     "quiet": "the-gentle-morning",
 }
 
+# Game sprite name -> file in the art pack's characters/ folder. Variants of one character
+# share a canvas, so they swap in place.
 CHARACTERS = {
     "char_traveler": "traveler",
+    "char_traveler_playing": "traveler-playing",
+    "char_traveler_listening": "traveler-listening",
+    "char_traveler_tapping": "traveler-tapping",
     "char_conductor": "station-conductor",
+    "char_conductor_giving": "conductor-giving",
     "char_keeper": "tower-keeper",
+    "char_keeper_walking": "keeper-walking",
+    "char_keeper_offering": "keeper-offering",
     "char_moth": "lantern-moth",
+    "char_moth_up": "moth-wings-up",
+    "char_moth_down": "moth-wings-down",
+    "char_moth_trapped": "moth-trapped",
+    "char_wick": "wick",
+    "char_maren": "maren",
+    "char_echo": "echo",
+    "char_pim": "pim",
+    "char_tock": "tock",
 }
 
-# Small UI illustrations inside the original gameplay concept board (x0, y0, x1, y1).
-UI_ART = {
-    "card_little_lantern": (40, 500, 190, 680),
-    "card_night_window": (212, 500, 362, 680),
-    "card_river_letter": (384, 500, 534, 680),
+PROPS = {
+    "prop_crystal": "props/crystal", "prop_cradle": "props/empty-cradle",
+    "prop_sigil_restore": "props/sigil-restore", "prop_sigil_remix": "props/sigil-remix", "prop_sigil_quiet": "props/sigil-quiet",
+    "prop_cloud1": "props/cloud-1", "prop_cloud2": "props/cloud-2", "prop_cloud3": "props/cloud-3", "prop_cloud4": "props/cloud-4",
+    "ui_banner": "ui/banner", "ui_button": "ui/button-amber", "ui_panel": "ui/parchment-panel",
 }
 
+CARDS = {"card_little_lantern": "cards/little-lantern", "card_night_window": "cards/night-window", "card_river_letter": "cards/river-letter"}
+
+# Game video name -> (file in the art pack's video/ folder, poster, captions or None).
+VIDEOS = {
+    "intro": ("intro-v3/echobound-intro-v3-web.mp4", "intro-v3/echobound-intro-v3-poster.jpg", "intro-v3/echobound-intro-v3.en.vtt"),
+    "homecoming": ("intro-v2/echobound-intro-v2-web.mp4", "intro-v2/echobound-intro-v2-poster.jpg", "intro-v2/echobound-intro-v2.en.vtt"),
+    "first-cut": ("echobound-intro-web.mp4", "echobound-intro-poster.jpg", None),
+    "across-lumen": ("genjutsu-cinematic/echobound-cinematic-web.mp4", "genjutsu-cinematic/echobound-cinematic-poster.jpg", None),
+}
 
 def save(img: Image.Image, name: str, quality: int = 86) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
@@ -98,6 +124,16 @@ def detect_lights(img: Image.Image, exclude: tuple[float, float, float, float] |
     return [[round(x, 4), round(y, 4), round(r, 4)] for _, x, y, r in out[:limit]]
 
 
+def feet_anchor(img: Image.Image) -> list[float]:
+    """Where a standing figure touches the ground: the middle of its lowest opaque band,
+    as fractions of the canvas. Lets the game plant every sprite by its feet."""
+    alpha = img.getchannel("A")
+    x0, y0, x1, y1 = alpha.getbbox()
+    band = alpha.crop((0, max(y0, y1 - max(4, (y1 - y0) // 14)), img.size[0], y1))
+    bx = band.point(lambda v: 255 if v > 80 else 0).getbbox() or (x0, 0, x1, 1)
+    return [round((bx[0] + bx[2]) / 2 / img.size[0], 4), round(y1 / img.size[1], 4)]
+
+
 def main() -> None:
     lights: dict[str, list[list[float]]] = {}
 
@@ -108,26 +144,54 @@ def main() -> None:
         save(img.resize((960, round(960 * img.size[1] / img.size[0])), Image.LANCZOS), f"{plate}-960", quality=82)
         lights[plate] = detect_lights(img)
 
-    cover_src = ART / "echobound-cover.png"
-    cover = Image.open(cover_src if cover_src.exists() else LEGACY / "cover.png").convert("RGB")
+    # The title screen plate: the cover painting without lettering, so the logo can be its own layer.
+    clean = ART / "title-background.webp"
+    if clean.exists():
+        cover = Image.open(clean).convert("RGB")
+        lights["cover"] = detect_lights(cover, limit=150)
+    else:
+        cover_src = ART / "echobound-cover.png"
+        cover = Image.open(cover_src if cover_src.exists() else LEGACY / "cover.png").convert("RGB")
+        lights["cover"] = detect_lights(cover, exclude=(0.03, 0.06, 0.66, 0.38), limit=150)
     save(cover, "cover", quality=90)
-    # The painted title lettering is cream too; it is not a light source.
-    lights["cover"] = detect_lights(cover, exclude=(0.03, 0.06, 0.66, 0.38), limit=150)
 
-    # Character sprites and the title logo keep their transparency.
+    # Character sprites keep their transparency. Record each one's shape and feet for the game.
+    actors: dict[str, dict] = {}
     for out_name, name in CHARACTERS.items():
-        save(Image.open(ART / "characters" / f"{name}.webp").convert("RGBA"), out_name, quality=92)
+        src = ART / "characters" / f"{name}.webp"
+        if not src.exists():
+            print(f"missing character: {name}")
+            continue
+        img = Image.open(src).convert("RGBA")
+        save(img, out_name, quality=92)
+        actors[out_name] = {"aspect": round(img.size[0] / img.size[1], 4), "anchor": feet_anchor(img)}
+    for out_name, name in {**PROPS}.items():
+        src = ART / f"{name}.webp"
+        if src.exists():
+            save(Image.open(src).convert("RGBA"), out_name, quality=92)
+    for out_name, name in CARDS.items():
+        src = ART / f"{name}.webp"
+        if src.exists():
+            save(Image.open(src).convert("RGB").resize((400, 480), Image.LANCZOS), out_name, quality=88)
+
     title = Image.open(ART / "echobound-title.png").convert("RGBA")
     title = title.crop(title.getbbox())
     save(title.resize((1600, round(1600 * title.size[1] / title.size[0])), Image.LANCZOS), "title", quality=92)
 
-    ui = Image.open(LEGACY / "gameplay-v2.png").convert("RGB")
-    for name, box in UI_ART.items():
-        save(ui.crop(box), name, quality=92)
+    # Cinematics are copied as they are.
+    vout = ROOT / "client" / "public" / "video"
+    vout.mkdir(parents=True, exist_ok=True)
+    for out_name, (video, poster, captions) in VIDEOS.items():
+        for src, ext in ((video, ".mp4"), (poster, ".jpg"), (captions, ".en.vtt")):
+            if src and (ART / "video" / src).exists():
+                shutil.copyfile(ART / "video" / src, vout / f"{out_name}{ext}")
+        print(f"video {out_name:14s} {(vout / (out_name + '.mp4')).stat().st_size // 1024} KB")
 
-    target = ROOT / "client" / "src" / "scene" / "lights.generated.json"
-    target.write_text(json.dumps(lights, separators=(",", ":")) + "\n")
-    print("lights:", {k: len(v) for k, v in lights.items()}, "->", target.relative_to(ROOT))
+    scene_dir = ROOT / "client" / "src" / "scene"
+    (scene_dir / "lights.generated.json").write_text(json.dumps(lights, separators=(",", ":")) + "\n")
+    (scene_dir / "actors.generated.json").write_text(json.dumps(actors, indent=1) + "\n")
+    print("lights:", {k: len(v) for k, v in lights.items()})
+    print("actors:", {k: v["anchor"] for k, v in actors.items()})
 
 
 if __name__ == "__main__":

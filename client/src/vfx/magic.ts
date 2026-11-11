@@ -1,5 +1,6 @@
 import { Container, Filter, GlProgram, Graphics, Sprite, Texture } from 'pixi.js';
 import { ShockwaveFilter, vertex } from 'pixi-filters';
+import { sfx } from '../audio/sfx';
 import { backdrop } from '../scene/backdrop';
 import { NOTE_COLORS } from '../shared/music';
 import { TEX } from './atlas';
@@ -162,6 +163,7 @@ let shockLeft = 0;
 
 /** An expanding ring of force. The filter bends the painted scenery as the wave passes. */
 export function shockwave(x: number, y: number, power = 1, color = CYAN) {
+  sfx.boom(power);
   ringPulse(x, y, color, 900 * power, 1.0);
   ringPulse(x, y, WHITE, 620 * power, 0.75, 0.06);
   flash(x, y, color, 420 * power, 0.5, 0.55);
@@ -350,6 +352,8 @@ class Aurora {
   /** Where the brightness is heading; eased so it never pops. */
   target = 0;
   level = 0;
+  /** A pad note swells the aurora for a moment. */
+  boost = 0;
 
   constructor() {
     this.filter = new Filter({
@@ -376,17 +380,55 @@ class Aurora {
 
   update(dt: number, time: number) {
     this.level += (this.target - this.level) * Math.min(1, dt * 1.2);
-    const on = this.level > 0.01 && stage.density >= 0.5;
+    this.boost *= Math.max(0, 1 - dt * 0.9);
+    const shown = this.level * (1 + this.boost * 0.7) + this.boost * 0.08;
+    const on = shown > 0.01 && stage.density >= 0.5;
     this.sprite.visible = on;
     if (!on) return;
     this.sprite.width = stage.width;
     this.sprite.height = stage.height * 0.62;
     this.uniforms.uTime = stage.calm ? 20 : time;
-    this.uniforms.uIntensity = this.level;
+    this.uniforms.uIntensity = shown;
   }
 }
 
 export let aurora: Aurora;
+
+// ---------------------------------------------------------------- a painted prop in flight
+
+interface PropFlight { sprite: Sprite; t: number; dur: number; from: Point; to: Point; size: number; spin: boolean; done: (() => void) | null; hold: number }
+const flights: PropFlight[] = [];
+
+/** Lift a painted prop (the crystal) from one point to another. It turns in the air and sheds light. */
+export function flyProp(texture: Texture, from: Point, to: Point, opts: { dur?: number; size?: number; spin?: boolean; hold?: number; onDone?: () => void } = {}) {
+  const sprite = new Sprite(texture);
+  sprite.anchor.set(0.5);
+  stage.top.addChild(sprite);
+  flights.push({ sprite, t: 0, dur: opts.dur ?? 1, from, to, size: opts.size ?? 80, spin: opts.spin ?? true, done: opts.onDone ?? null, hold: opts.hold ?? 0 });
+}
+
+function stepFlights(dt: number, time: number) {
+  for (let i = flights.length - 1; i >= 0; i--) {
+    const f = flights[i];
+    f.t += dt;
+    const k = Math.min(1, f.t / f.dur), e = 1 - Math.pow(1 - k, 3);
+    const x = f.from.x + (f.to.x - f.from.x) * e, y = f.from.y + (f.to.y - f.from.y) * e + Math.sin(time * 3) * 4;
+    const s = f.size / f.sprite.texture.height;
+    f.sprite.position.set(x, y);
+    // Turning on its axis: the width closes and opens.
+    f.sprite.scale.set(f.spin ? s * (0.3 + 0.7 * Math.abs(Math.cos(time * 5))) : s, s);
+    f.sprite.alpha = f.t > f.dur + f.hold - 0.25 ? Math.max(0, (f.dur + f.hold - f.t) / 0.25) : Math.min(1, f.t * 6);
+    if (Math.random() < 0.6 * stage.density) {
+      stage.glow.spawn({ x: x + rand(-14, 14), y: y + rand(-20, 20), vy: rand(10, 40), life: rand(0.4, 0.9), size: rand(4, 9), endSize: 1, color: CYAN, tex: TEX.spark, twinkle: 3 });
+    }
+    if (f.t >= f.dur + f.hold) {
+      const cb = f.done;
+      f.sprite.destroy();
+      flights.splice(i, 1);
+      cb?.();
+    }
+  }
+}
 
 // ---------------------------------------------------------------- choice impact
 
@@ -428,6 +470,7 @@ export function installMagic() {
   });
   stage.onRender((_i, time, frameMs) => {
     const dt = frameMs / 1000;
+    stepFlights(dt, time);
     for (const t of threads) t.update(dt, time);
     aurora.update(dt, time);
     if (shockLeft > 0) {

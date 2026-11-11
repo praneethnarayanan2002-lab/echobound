@@ -1,5 +1,7 @@
 import { motion } from 'framer-motion';
+import { useState } from 'react';
 import { useGame } from '../state/store';
+import { Cinematics } from '../ui/Cinematics';
 import { MagicText } from '../ui/MagicText';
 
 /** `tall` = the screen is too narrow to show the painted title, so lettering is drawn here instead. */
@@ -10,6 +12,7 @@ export function TitleScreen({ tall }: { tall: boolean }) {
   const saved = useGame((s) => s.savedRun);
   const canResume = !!saved;
   const off = !booted || starting;
+  const [films, setFilms] = useState(false);
 
   return (
     <main className={`screen title-screen ${tall ? 'title-tall' : ''}`}>
@@ -42,7 +45,9 @@ export function TitleScreen({ tall }: { tall: boolean }) {
           </button>
         </div>
         <p className="title-note">{starting ? 'Tuning the bell…' : 'Headphones optional. No musical experience required.'}</p>
+        <button type="button" className="mini" onClick={() => setFilms(true)}>▶ Cinematics</button>
       </motion.div>
+      {films && <Cinematics onClose={() => setFilms(false)} />}
     </main>
   );
 }

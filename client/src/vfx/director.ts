@@ -1,21 +1,25 @@
 import { audio } from '../audio/engine';
+import { sfx } from '../audio/sfx';
 import type { NoteVisualEvent } from '../audio/events';
 import { backdrop } from '../scene/backdrop';
-import { SCENES, type SceneId } from '../scene/scenes';
-import { NOTE_COLORS } from '../shared/music';
+import { PROP_SPRITES, SCENES, type SceneId } from '../scene/scenes';
+import { MOTIFS, NOTE_COLORS } from '../shared/music';
 import { gameEvents, type GameEvent } from '../state/events';
 import { useGame } from '../state/store';
 import type { ChoiceView, RunView } from '../state/types';
 import { ambient } from './ambient';
 import { TEX } from './atlas';
 import {
-  CYAN, GOLD, LILAC, MINT, ROSE, WHITE, aurora, choiceImpact, clearThreads, dustPuff, flash, glyphRise, installMagic,
+  CYAN, GOLD, LILAC, MINT, ROSE, WHITE, aurora, choiceImpact, clearThreads, dustPuff, flash, flyProp, glyphRise, installMagic,
   launchOrb, noteBurst, prismRays, ringPulse, runeCircle, shockwave, sparkBurst, trustThread,
 } from './magic';
+import { finaleBeat, playFinale, stepFinale, stopFinale } from './finales';
 import { moth } from './moth';
+import { ribbon } from './ribbon';
 import { stage } from './stage';
 import { fold } from './transition';
 import { rain } from '../weather/rain';
+import { weatherBed } from '../weather/bed';
 import { storm } from '../weather/storm';
 
 /**
@@ -33,6 +37,14 @@ let lastPreview: string | null = null;
 let timers: number[] = [];
 let titleClock = 3;
 let sigilClock = 0;
+let steamAcc = 0;
+/** Beats left of a steady pulse being tapped out on the bridge, and which board lights next. */
+let pulseBeats = 0;
+let plank = 0;
+/** Beats on which lightning answers the echo. */
+let echoStrikes: number[] = [];
+let beatCount = 0;
+let resonanceNow = 0;
 
 const anchor = (name: string): Point => backdrop.anchor(name);
 const has = (name: string) => backdrop.hasAnchor(name);
@@ -60,6 +72,7 @@ function meterSparks(kind: 'trust' | 'resonance') {
   const r = el.getBoundingClientRect();
   const p = { x: r.right, y: r.top + r.height / 2 };
   const color = kind === 'trust' ? LILAC : MINT;
+  sfx.meter(kind);
   sparkBurst(p.x, p.y, color, 34, 0.7);
   flash(p.x, p.y, color, 120, 0.5, 0.6);
   ringPulse(p.x, p.y, color, 110, 0.5);
@@ -81,16 +94,70 @@ function sparkleRect(selector: string, count: number, color = GOLD) {
 // ---------------------------------------------------------------- music -> picture
 
 function onNote(e: NoteVisualEvent) {
-  if (e.instrument === 'pulse') { backdrop.energy = Math.max(backdrop.energy, 0.55 + e.velocity * 0.6); return; }
-  if (e.instrument !== 'bell') return;
+  if (e.instrument === 'pulse') {
+    // Pulse notes beat the lanterns, and on the bridge they light the glass boards in turn.
+    backdrop.energy = Math.max(backdrop.energy, 0.55 + e.velocity * 0.6);
+    if (sceneId === 'S2' && has(`plank${plank % 7}`)) {
+      const p = anchor(`plank${plank % 7}`);
+      flash(p.x, p.y, MINT, 150, 0.45, 0.35);
+      plank++;
+    }
+    return;
+  }
+  if (e.instrument === 'pad') {
+    // Pad notes swell the sky and the aurora.
+    backdrop.swell = Math.max(backdrop.swell, 0.6 + e.velocity);
+    aurora.boost = Math.max(aurora.boost, 0.5 + e.velocity);
+    return;
+  }
   if (e.motifIndex >= 0) {
     // On the setup screen a preview bursts from its own card; everywhere else from the lantern.
     const from = (e.preview && lastPreview && domCenter(`[data-orb="${lastPreview}"]`)) || anchor('lantern');
+    // The traveler lifts the lantern as the motif sounds, and the notes rise from it.
+    if (!e.preview || sceneId !== 'setup') backdrop.pose('traveler', 'playing', 1.5);
     noteBurst(e.motifIndex, from, e.preview ? 1 : 0.85);
     backdrop.energy = Math.max(backdrop.energy, 0.4);
   } else {
     const p = anchor('lantern');
     glyphRise(p.x + rand(-20, 20), p.y - 20, NOTE_COLORS[Math.floor(Math.random() * 4)], 20);
+  }
+  // Bell notes send a ripple of light out from the town and its tower.
+  if (!e.preview && has('town')) {
+    const t = anchor('town');
+    ringPulse(t.x, t.y, NOTE_COLORS[e.motifIndex >= 0 ? e.motifIndex : 0], 160 + e.velocity * 220, 0.9);
+    stage.glow.spawn({ x: t.x, y: t.y, life: 0.6, size: 60, endSize: 200, color: GOLD, alpha: 0.25, fadeIn: 0.1 });
+  }
+}
+
+/** Every quarter-note of the music (or of the silent clock in quiet mode). */
+function onBeat(beat: number, audioTime: number) {
+  beatCount++;
+  finaleBeat(beat);
+  // Weather as orchestration: at high resonance the rain leans into the grid.
+  if (audioTime > 0 && storm.intensity > 0.25) weatherBed.pulse(audioTime, (resonanceNow / 3) * 0.4);
+
+  if (pulseBeats > 0) {
+    // A steady pulse: one board per beat, and each beat pushes the rain back in a visible ring.
+    pulseBeats--;
+    backdrop.pose('traveler', 'tapping', 1.2);
+    const a = anchor('action');
+    sfx.pulseTap(audioTime > 0 ? audioTime : undefined, pulseBeats % 4 === 3);
+    rain.push(a.x, a.y - 60, 620);
+    ringPulse(a.x, a.y - 40, MINT, 640, 0.55);
+    ringPulse(a.x, a.y - 40, WHITE, 420, 0.4, 0.04);
+    if (has(`plank${plank % 7}`)) {
+      const p = anchor(`plank${plank % 7}`);
+      flash(p.x, p.y, MINT, 300, 0.9, 0.8);
+      sparkBurst(p.x, p.y, CYAN, 14, 0.5);
+      plank++;
+    }
+    backdrop.energy = 1;
+    backdrop.punch(0.012);
+  }
+  if (echoStrikes.length && beatCount >= echoStrikes[0]) {
+    // Lightning answers the echo, in rhythm.
+    echoStrikes.shift();
+    storm.strike({ close: false, atAudioTime: audioTime > 0 ? audioTime : undefined });
   }
 }
 
@@ -107,6 +174,9 @@ function onChoiceApplied(e: Extract<GameEvent, { type: 'choice-applied' }>) {
     case 'ask_then_accept': {
       // The motif passes from the conductor's hand into the lantern, one note at a time.
       runeCircle(action.x, action.y, GOLD, 100);
+      sfx.whoosh();
+      backdrop.pose('conductor', 'giving', 6);
+      after(250, () => audio.previewMotif(e.view.state.motifId, 0.2));
       const from = anchor('npc');
       NOTE_COLORS.forEach((color, i) => launchOrb({ from, to: lantern, color, delay: 0.15 + i * 0.2, dur: 0.75, arc: i % 2 ? 0.3 : -0.3, burst: 16, glyph: true }));
       after(1100, () => { flash(lantern.x, lantern.y, GOLD, 320, 0.7, 0.6); backdrop.energy = 1; });
@@ -122,6 +192,8 @@ function onChoiceApplied(e: Extract<GameEvent, { type: 'choice-applied' }>) {
       ringPulse(at.x, at.y, GOLD, 260, 0.8);
       moth.setMode('bright', at);
       moth.loop();
+      sfx.flutter();
+      sfx.shimmer(6);
       trustThread(() => anchor('lantern'), () => ({ x: moth.x, y: moth.y }), GOLD);
       break;
     }
@@ -143,17 +215,14 @@ function onChoiceApplied(e: Extract<GameEvent, { type: 'choice-applied' }>) {
       break;
     }
     case 'steady_pulse': {
-      // Glass boards light one by one and lock into place.
+      // Glass boards light one by one on the beat, and each beat pushes the rain back.
       customResonance = true;
       runeCircle(action.x, action.y, MINT, 110);
-      for (let i = 0; i < 7; i++) {
-        if (!has(`plank${i}`)) continue;
-        const p = anchor(`plank${i}`), d = 0.25 + i * 0.17;
-        flash(p.x, p.y, MINT, 300 - i * 24, 0.7, 0.75, d);
-        sparkBurst(p.x, p.y, CYAN, 12, 0.5, d);
-      }
-      after(250, () => shockwave(action.x, action.y, 0.9, MINT));
-      after(900, () => shockwave(anchor('plank4').x, anchor('plank4').y, 0.7, CYAN));
+      sfx.whoosh();
+      plank = 0;
+      pulseBeats = 6;
+      backdrop.pose('traveler', 'tapping', 4.4);
+      after(200, () => shockwave(action.x, action.y, 0.8, MINT));
       break;
     }
     case 'answer_echo': {
@@ -162,32 +231,49 @@ function onChoiceApplied(e: Extract<GameEvent, { type: 'choice-applied' }>) {
       const back = [LILAC, ROSE, CYAN, MINT];
       NOTE_COLORS.forEach((color, i) => launchOrb({
         from: lantern, to: far, color, delay: i * 0.16, dur: 0.8, arc: -0.28, burst: 10,
-        onArrive: () => launchOrb({ from: far, to: anchor('lantern'), color: back[i], dur: 0.85, arc: -0.3, burst: 18, size: 13, glyph: true }),
+        onArrive: () => { sfx.echoNote(echoPitch(e.view, i)); launchOrb({ from: far, to: anchor('lantern'), color: back[i], dur: 0.85, arc: -0.3, burst: 18, size: 13, glyph: true }); },
       }));
+      audio.previewMotif(e.view.state.motifId, 0.16);
+      echoStrikes = [beatCount + 3, beatCount + 5];
+      // Play, then stop and listen for what comes back.
+      after(1000, () => backdrop.pose('traveler', 'listening', 3.4));
+      { const eh = anchor('echo'); flash(eh.x, eh.y, CYAN, 260, 1.6, 0.5, 0.8); dustPuff(eh.x, eh.y, CYAN, 30, 80); }
       trustThread(() => anchor('lantern'), () => anchor('farBank'), LILAC);
       break;
     }
     case 'ask_keeper': {
       // Threads of gold join the two lights.
       const k = anchor('npc');
+      backdrop.pose('keeper', 'walking', 8);
       trustThread(() => anchor('lantern'), () => anchor('npc'), GOLD);
       dustPuff(k.x, k.y, GOLD, 40, 70);
       dustPuff(lantern.x, lantern.y, GOLD, 40, 70);
       runeCircle(anchor('dais').x, anchor('dais').y, GOLD, 120);
+      sfx.whoosh();
       break;
     }
     case 'borrow_crystal': {
-      // The crystal rises, spins, and floods the room with refracted light.
+      // The keeper offers it; the crystal rises, turns, and floods the room with refracted light.
       customResonance = true;
+      backdrop.pose('keeper', 'offering', 8);
       const c = anchor('crystal');
-      const up = { x: c.x, y: c.y - stage.height * 0.16 };
+      const up = { x: c.x, y: c.y - stage.height * 0.17 };
       flash(c.x, c.y, CYAN, 260, 0.6, 0.8);
-      launchOrb({ from: c, to: up, color: CYAN, dur: 0.7, arc: 0, size: 20, burst: 40, onArrive: () => {
+      sfx.shimmer(12);
+      const burst = () => {
         prismRays(up.x, up.y, PRISM, 22, stage.height * 0.9);
         shockwave(up.x, up.y, 0.85, CYAN);
         dustPuff(up.x, up.y, CYAN, 60, 160);
-        launchOrb({ from: up, to: anchor('lantern'), color: CYAN, delay: 0.5, dur: 0.8, arc: 0.3, burst: 30 });
-      } });
+      };
+      const tex = backdrop.tex.get(PROP_SPRITES.crystal);
+      if (tex) {
+        flyProp(tex, c, up, { dur: 0.9, size: stage.height * 0.11, hold: 0.9, onDone: () => {
+          flyProp(tex, up, anchor('lantern'), { dur: 0.7, size: stage.height * 0.06 });
+        } });
+        after(900, burst);
+      } else {
+        launchOrb({ from: c, to: up, color: CYAN, dur: 0.7, arc: 0, size: 20, burst: 40, onArrive: burst });
+      }
       break;
     }
     case 'restore':
@@ -196,10 +282,15 @@ function onChoiceApplied(e: Extract<GameEvent, { type: 'choice-applied' }>) {
       const s = anchor(id === 'restore' ? 'sigilRestore' : id === 'remix' ? 'sigilRemix' : 'sigilQuiet');
       const color = choiceColor(e.choice);
       runeCircle(s.x, s.y, color, 150, 2.4);
+      sfx.whoosh();
       launchOrb({ from: s, to: anchor('bell'), color, dur: 0.9, arc: -0.25, size: 22, burst: id === 'quiet' ? 0 : 50 });
-      if (id !== 'quiet') after(900, () => { stage.hitPause(70); shockwave(anchor('bell').x, anchor('bell').y, 1.1, color); stage.shake(7); });
       break;
     }
+  }
+
+  // Big thunderclaps land on the bar during key story beats, like percussion.
+  if (storm.intensity >= 0.5 && id !== 'answer_echo' && id !== 'quiet' && audio.started) {
+    storm.strike({ close: id === 'steady_pulse' || id === 'restore' || id === 'remix', atAudioTime: audio.nextBar().time });
   }
 
   if (e.trustDelta > 0) {
@@ -213,12 +304,23 @@ function onChoiceApplied(e: Extract<GameEvent, { type: 'choice-applied' }>) {
   }
 }
 
+/** The echo returns the motif changed: the same notes, answered from the other end. */
+function echoPitch(view: RunView, i: number): number {
+  const m = [...MOTIFS[view.state.motifId].midi].reverse();
+  return m[i % 4];
+}
+
 // ---------------------------------------------------------------- scenes
 
 function onSceneEnter(id: SceneId, view: RunView | null, resumed: boolean) {
   sceneId = id;
   const cfg = SCENES[id];
   clearThreads();
+  stopFinale();
+  pulseBeats = 0;
+  echoStrikes = [];
+  resonanceNow = view?.state.resonance ?? 0;
+  if (view) sfx.motif = view.state.motifId;
   backdrop.setLightLevel(1);
   ambient.set(cfg.ambient);
   ambient.source = () => anchor('lantern');
@@ -247,6 +349,8 @@ function onSceneEnter(id: SceneId, view: RunView | null, resumed: boolean) {
   if (id === 'E_REMIX') rain.palette = NOTE_COLORS;
   if (id === 'E_QUIET') rain.tint = 0xfff0e0;
 
+  if (id === 'E_RESTORE' || id === 'E_REMIX' || id === 'E_QUIET') playFinale(id, !resumed);
+
   after(resumed ? 200 : 700, () => sparkleRect('[data-banner]', 26));
   sigilClock = 1.2;
 }
@@ -255,6 +359,20 @@ function onSceneEnter(id: SceneId, view: RunView | null, resumed: boolean) {
 
 function step(dt: number) {
   ambient.step(dt);
+  stepFinale(dt);
+
+  if (sceneId === 'S0' && !stage.calm) {
+    // Steam from the train that has just gone drifts across the platform.
+    steamAcc += 2.4 * dt * stage.density;
+    while (steamAcc >= 1) {
+      steamAcc -= 1;
+      const p = anchor('steam');
+      stage.glow.spawn({
+        x: p.x + rand(-60, 40), y: p.y + rand(-20, 30), vx: rand(26, 70), vy: rand(-26, -8), drag: 0.25, life: rand(4, 7),
+        size: rand(120, 200), endSize: rand(260, 380), color: 0xd8e2ff, alpha: rand(0.05, 0.09), fadeIn: 0.25, tex: TEX.puff,
+      });
+    }
+  }
 
   if (sceneId === 'title' || sceneId === 'titleTall') {
     // The title lettering glitters, and now and then the four notes run up the ribbon to the bell.
@@ -271,16 +389,20 @@ function step(dt: number) {
   }
 
   if (sceneId === 'S4') {
-    // Three sigils wait in the floor: amber, green, and pale.
+    // Three sigils wait in the floor: amber, green, and pale. Light lifts off each one.
+    const locked = !!useGame.getState().view?.choices.find((c) => c.id === 'restore')?.locked;
+    backdrop.sigilLocked = locked;
     sigilClock -= dt;
     if (sigilClock <= 0) {
-      sigilClock = 2.9;
-      const locked = useGame.getState().view?.choices.find((c) => c.id === 'restore')?.locked;
-      const a = anchor('sigilRestore'), b = anchor('sigilRemix'), c = anchor('sigilQuiet');
-      if (!locked) runeCircle(a.x, a.y, GOLD, 74, 2.8);
-      else ringPulse(a.x, a.y, 0x8a7a66, 90, 1.2);
-      runeCircle(b.x, b.y, MINT, 74, 2.8);
-      runeCircle(c.x, c.y, PALE, 74, 2.8);
+      sigilClock = 0.16;
+      const which = Math.floor(Math.random() * 3);
+      if (!(which === 0 && locked)) {
+        const p = anchor(['sigilRestore', 'sigilRemix', 'sigilQuiet'][which]);
+        stage.glow.spawn({
+          x: p.x + rand(-70, 70), y: p.y + rand(-12, 12), vy: rand(-70, -30), wander: 14, life: rand(0.9, 1.8), size: rand(4, 9), endSize: 1,
+          color: [GOLD, MINT, PALE][which], tex: TEX.spark, twinkle: 3, alpha: 0.9,
+        });
+      }
     }
   }
 }
@@ -296,6 +418,14 @@ export function installDirector() {
   installMagic();
   moth.install();
   fold.install();
+  ribbon.install();
+  fold.onFold = () => sfx.fold();
+  audio.beats.on((b) => onBeat(b.beat, b.audioTime));
+  // A soft tick whenever the pointer reaches a control.
+  document.addEventListener('pointerover', (ev) => {
+    const el = (ev.target as HTMLElement | null)?.closest?.('button');
+    if (el && !(el as HTMLButtonElement).disabled && !el.contains(ev.relatedTarget as Node | null)) sfx.hover();
+  });
 
   storm.onStrike = (at, close) => {
     // In the glass tower, lightning breaks into prism colors that slide across the floor.
@@ -321,7 +451,10 @@ export function installDirector() {
       case 'choice-confirmed': {
         const at = e.at ?? anchor('action');
         choiceImpact(at.x, at.y, choiceColor(e.choice), e.choice.kind === 'ending');
+        sfx.confirm(e.choice.kind === 'ending' ? 'ending' : e.choice.trustDelta ? 'trust' : e.choice.resonanceDelta ? 'resonance' : 'plain');
+        backdrop.pose('traveler', 'playing', 1.6);
         moth.loop();
+        if (moth.mode === 'bright') sfx.flutter();
         break;
       }
       case 'choice-applied': onChoiceApplied(e); break;
@@ -340,6 +473,7 @@ export function installDirector() {
         for (const t of timers) window.clearTimeout(t);
         timers = [];
         clearThreads();
+        stopFinale();
         break;
     }
   });

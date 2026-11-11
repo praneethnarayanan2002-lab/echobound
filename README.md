@@ -89,10 +89,25 @@ pip install -r tools/requirements-art.txt
 python tools/prepare_art.py            # reads ../Echobound_Art by default
 ```
 
-The tool copies the plates and sprites, makes 960px versions for cards, detects the painted
-lanterns and lit windows (so the game can flicker real light exactly on top of them), and
-writes `client/src/scene/lights.generated.json`. Where characters stand, where the camera
-looks, and every effect anchor are in `client/src/scene/scenes.ts`.
+The tool copies the plates, character poses, props, UI pieces, motif cards, and films;
+makes 960px versions for cards; detects the painted lanterns and lit windows (so the game
+can flicker real light exactly on top of them); measures where each character's feet are;
+and writes `lights.generated.json` and `actors.generated.json` in `client/src/scene/`.
+Where characters stand, which pose they hold, where the camera looks, and every effect
+anchor are in `client/src/scene/scenes.ts`.
+
+### Films
+
+`client/public/video/` holds four films from the art pack. `intro.mp4` plays when a new
+journey begins (narrated with sound on, captioned in quiet mode, always skippable). Short
+silent excerpts of `homecoming.mp4` and `across-lumen.mp4` play as montages between the
+station and the grove, and between the bridge and the tower. All four can be watched from
+**Cinematics** on the title screen. Reduced motion skips the montages.
+
+### Lettering
+
+Headings, buttons, and labels use **Almendra** (chosen by eye against the title logo);
+story prose uses **Alegreya**. Both are bundled, not fetched.
 
 ## Debug overlay
 
@@ -116,6 +131,10 @@ Where the blueprint was ambiguous the simpler option was chosen. Each is listed 
 - **The moth is a companion only after it is rescued**, as the art notes require. Before
   that the cursor carries only a faint wisp of light. The master prompt's "glows brighter
   if rescued" is read as: it appears, bright, once rescued.
+- **The films call the traveler "he" and give him a past in Lumen.** The game's prose stays
+  in the second person ("you"), so the two agree without the game restating the backstory.
+- **Background characters are scenery.** Wick, Maren, the Echo, Pim, and Tock stand in the
+  grove, bridge, and tower. They offer no choices and the prose does not depend on them.
 - **The "strongest lantern" is the one at the bridge head**, not the arch lantern the atlas
   hints at, because the story panel covers the arch on wide screens. Following it lights
   the lamps away across the bridge.

@@ -1,5 +1,6 @@
-import { Container, Sprite } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
 import { backdrop } from '../scene/backdrop';
+import { MOTH_SPRITES } from '../scene/scenes';
 import { TEX } from './atlas';
 import { stage } from './stage';
 
@@ -16,6 +17,8 @@ class Moth {
   private glow!: Sprite;
   private body: Sprite | null = null;
   private bodyScale = 1;
+  /** Wing frames: up and down for the flutter, a glide for calm moments. */
+  private frames: { up: Texture; down: Texture; glide: Texture } | null = null;
   mode: MothMode = 'hidden';
   x = -100; y = -100;
   private vx = 0; private vy = 0;
@@ -33,10 +36,12 @@ class Moth {
     this.glow = new Sprite(stage.atlas[TEX.glow]);
     this.glow.anchor.set(0.5); this.glow.tint = 0xffe2a0; this.glow.blendMode = 'add';
     this.root.addChild(this.glow);
-    if (backdrop.mothTex) {
-      this.body = new Sprite(backdrop.mothTex);
-      this.body.anchor.set(0.45, 0.55);
-      this.bodyScale = 58 / backdrop.mothTex.height;
+    const glide = backdrop.tex.get(MOTH_SPRITES.glide);
+    if (glide) {
+      this.frames = { glide, up: backdrop.tex.get(MOTH_SPRITES.up) ?? glide, down: backdrop.tex.get(MOTH_SPRITES.down) ?? glide };
+      this.body = new Sprite(glide);
+      this.body.anchor.set(0.5, 0.55);
+      this.bodyScale = 62 / glide.height;
       this.body.visible = false;
       // The painted body sits above the bloom layer so its detail is not blown out by its own light.
       stage.top.addChild(this.body);
@@ -104,11 +109,15 @@ class Moth {
     if (!on) { if (this.body) this.body.visible = false; return; }
     this.root.position.set(this.x, this.y);
     if (this.body) {
-      // The painted moth faces left; mirror it when it flies right. Wingbeats squash it vertically.
+      // The painted moth faces left; mirror it when it flies right. Two frames make the wingbeat.
       const dir = this.vx > 12 ? -1 : 1;
-      const flap = stage.calm ? 1 : 0.8 + 0.2 * Math.abs(Math.sin(time * 17));
+      if (this.frames) {
+        const beat = stage.calm ? 0 : Math.floor(time * (this.loopT >= 0 ? 22 : 13)) % 2;
+        const tex = stage.calm ? this.frames.glide : beat === 0 ? this.frames.up : this.frames.down;
+        if (this.body.texture !== tex) this.body.texture = tex;
+      }
       this.body.position.set(this.x, this.y);
-      this.body.scale.set(this.bodyScale * dir, this.bodyScale * flap);
+      this.body.scale.set(this.bodyScale * dir, this.bodyScale);
       this.body.rotation = Math.max(-0.4, Math.min(0.4, this.vx * 0.0015)) + Math.sin(time * 2.1) * 0.06;
       this.body.alpha = this.mode === 'bright' ? Math.min(1, this.level * 1.4) : 0;
       this.body.visible = this.body.alpha > 0.01;

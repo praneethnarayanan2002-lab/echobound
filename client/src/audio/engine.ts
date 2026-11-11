@@ -287,16 +287,23 @@ class AudioEngine {
     g.linearRampToValueAtTime(1, at + attack + hold + release);
   }
 
+  /** Step the whole game's sound back while a film plays, without touching the player's settings. */
+  private hushed = false;
+  hush(on: boolean) {
+    this.hushed = on;
+    if (this.started) this.master.gain.rampTo(on || this.muted ? 0 : this.volumes.master, 0.4);
+  }
+
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.started) this.master.gain.rampTo(m ? 0 : this.volumes.master, 0.08);
+    if (this.started) this.master.gain.rampTo(m || this.hushed ? 0 : this.volumes.master, 0.08);
   }
 
   setVolume(bus: 'master' | 'music' | 'weather' | 'sfx', v: number) {
     const value = Math.min(1, Math.max(0, v));
     this.volumes[bus] = value;
     if (!this.started) return;
-    if (bus === 'master') { if (!this.muted) this.master.gain.rampTo(value, 0.05); }
+    if (bus === 'master') { if (!this.muted && !this.hushed) this.master.gain.rampTo(value, 0.05); }
     else if (bus === 'music') this.musicBus.gain.rampTo(value, 0.05);
     else if (bus === 'weather') this.weatherBus.gain.rampTo(value, 0.05);
     else this.sfxBus.gain.rampTo(value, 0.05);

@@ -1,0 +1,128 @@
+{
+ "char_traveler": {
+  "aspect": 0.8097,
+  "anchor": [
+   0.3379,
+   0.9819
+  ]
+ },
+ "char_traveler_playing": {
+  "aspect": 0.8097,
+  "anchor": [
+   0.3456,
+   0.9792
+  ]
+ },
+ "char_traveler_listening": {
+  "aspect": 0.8097,
+  "anchor": [
+   0.3396,
+   0.9792
+  ]
+ },
+ "char_traveler_tapping": {
+  "aspect": 0.8097,
+  "anchor": [
+   0.3336,
+   0.9986
+  ]
+ },
+ "char_conductor": {
+  "aspect": 0.7181,
+  "anchor": [
+   0.471,
+   0.9931
+  ]
+ },
+ "char_conductor_giving": {
+  "aspect": 0.7181,
+  "anchor": [
+   0.471,
+   0.9931
+  ]
+ },
+ "char_keeper": {
+  "aspect": 0.6667,
+  "anchor": [
+   0.475,
+   1.0
+  ]
+ },
+ "char_keeper_walking": {
+  "aspect": 0.6667,
+  "anchor": [
+   0.5479,
+   0.9944
+  ]
+ },
+ "char_keeper_offering": {
+  "aspect": 0.6667,
+  "anchor": [
+   0.476,
+   1.0
+  ]
+ },
+ "char_moth": {
+  "aspect": 1.5,
+  "anchor": [
+   0.4903,
+   0.9896
+  ]
+ },
+ "char_moth_up": {
+  "aspect": 1.5,
+  "anchor": [
+   0.5042,
+   0.9792
+  ]
+ },
+ "char_moth_down": {
+  "aspect": 1.5,
+  "anchor": [
+   0.4764,
+   0.9167
+  ]
+ },
+ "char_moth_trapped": {
+  "aspect": 1.5,
+  "anchor": [
+   0.5028,
+   0.7604
+  ]
+ },
+ "char_wick": {
+  "aspect": 0.75,
+  "anchor": [
+   0.5444,
+   0.9833
+  ]
+ },
+ "char_maren": {
+  "aspect": 0.75,
+  "anchor": [
+   0.4898,
+   0.9833
+  ]
+ },
+ "char_echo": {
+  "aspect": 0.75,
+  "anchor": [
+   0.3269,
+   0.9833
+  ]
+ },
+ "char_pim": {
+  "aspect": 0.75,
+  "anchor": [
+   0.4704,
+   0.9833
+  ]
+ },
+ "char_tock": {
+  "aspect": 0.75,
+  "anchor": [
+   0.5111,
+   0.9833
+  ]
+ }
+}

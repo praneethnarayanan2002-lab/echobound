@@ -3,6 +3,7 @@ import { audio } from './audio/engine';
 import { backdrop } from './scene/backdrop';
 import { Foreground } from './scene/Foreground';
 import { SCENES, type SceneId } from './scene/scenes';
+import { IntroScreen } from './screens/IntroScreen';
 import { JourneyScreen } from './screens/JourneyScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { SpikePage } from './screens/SpikePage';
@@ -10,6 +11,7 @@ import { StoryScreen } from './screens/StoryScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { useGame } from './state/store';
 import { DebugOverlay, debugExtras } from './ui/DebugOverlay';
+import { Montage } from './ui/Montage';
 import { enterScene, installDirector } from './vfx/director';
 import { stage } from './vfx/stage';
 import { clouds } from './weather/clouds';
@@ -47,7 +49,7 @@ function Game() {
   const tall = useTall();
 
   const sceneId: SceneId =
-    screen === 'title' ? (tall ? 'titleTall' : 'title') : screen === 'setup' ? 'setup' : screen === 'journey' ? 'journey' : (view?.state.currentNode ?? 'title');
+    screen === 'title' || screen === 'intro' ? (tall ? 'titleTall' : 'title') : screen === 'setup' ? 'setup' : screen === 'journey' ? 'journey' : (view?.state.currentNode ?? 'title');
 
   useEffect(() => { void boot(); }, [boot]);
   const [ready, setReady] = useState(false);
@@ -87,10 +89,12 @@ function Game() {
       <div className="scene-vignette" aria-hidden="true" />
       <div className="ui-layer">
         {screen === 'title' && <TitleScreen tall={tall} />}
+        {screen === 'intro' && <IntroScreen />}
         {screen === 'setup' && <SetupScreen />}
         {screen === 'story' && view && <StoryScreen tall={tall} />}
         {screen === 'journey' && <JourneyScreen />}
       </div>
+      <Montage />
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>

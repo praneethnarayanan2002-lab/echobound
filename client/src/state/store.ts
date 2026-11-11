@@ -6,7 +6,16 @@ import { api, ApiFailure, newRequestId } from './api';
 import { gameEvents } from './events';
 import type { ChoiceView, JourneyView, NodeId, RunView } from './types';
 
-export type Screen = 'title' | 'setup' | 'story' | 'journey';
+export type Screen = 'title' | 'intro' | 'setup' | 'story' | 'journey';
+
+/** A few seconds of film played across a scene change. */
+export interface MontageCue { src: string; start: number; end: number; caption: string; onCovered: () => void }
+
+/** Which film plays between which two places. */
+const MONTAGES: Record<string, Omit<MontageCue, 'onCovered'>> = {
+  'S0>S1': { src: '/video/homecoming.mp4', start: 20.3, end: 24.5, caption: 'Down from the station, toward the grove' },
+  'S2>S3': { src: '/video/across-lumen.mp4', start: 8.8, end: 14.3, caption: 'Across the glass, to the tower door' },
+};
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 
 export interface Settings {
@@ -38,8 +47,10 @@ function saveLocal(key: string, value: string | null) {
   try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-/** How long the world shows a choice's consequence before the scene changes. */
+/** How long the world shows a choice's consequence before the scene changes. The bridge
+ *  choices play out over several beats; an ending choice hands over to its finale quickly. */
 const CONSEQUENCE_MS = 2100;
+const CONSEQUENCE_BY_CHOICE: Record<string, number> = { steady_pulse: 4300, answer_echo: 4300, restore: 1700, remix: 1700, quiet: 1500 };
 
 const FALLBACK_ARRANGEMENT: Record<NodeId, ArrangementId> = {
   S0: 'solo_bell', S1: 'bell_pad', S2: 'bell_pad', S3: 'full', S4: 'full',
@@ -63,6 +74,7 @@ interface GameStore {
   /** A saved run found at boot; offered as "Continue" on the title screen. */
   savedRun: RunView | null;
   journey: JourneyView | null;
+  montage: MontageCue | null;
   pending: boolean;
   starting: boolean;
   error: string | null;
@@ -72,6 +84,8 @@ interface GameStore {
   settings: Settings;
 
   boot: () => Promise<void>;
+  finishIntro: () => void;
+  clearMontage: () => void;
   begin: (mode: 'sound' | 'quiet', resume: boolean) => Promise<void>;
   startRun: (motifId: MotifId, motifName: string, mood: Mood, instrument: InstrumentId) => Promise<void>;
   choose: (choice: ChoiceView, at?: { x: number; y: number } | null) => Promise<void>;
@@ -100,6 +114,7 @@ export const useGame = create<GameStore>((set, get) => ({
   hud: { trust: 0, resonance: 0 },
   savedRun: null,
   journey: null,
+  montage: null,
   pending: false,
   starting: false,
   error: null,
@@ -137,12 +152,16 @@ export const useGame = create<GameStore>((set, get) => ({
         playMusicFor(saved);
         gameEvents.emit({ type: 'scene-enter', nodeId: saved.state.currentNode, from: null, view: saved, resumed: true });
       } else {
-        set({ soundMode: mode, screen: 'setup', starting: false });
+        // A new journey opens with the film.
+        set({ soundMode: mode, screen: 'intro', starting: false });
       }
     } catch (e) {
       set({ starting: false, error: `Sound could not start: ${(e as Error).message}` });
     }
   },
+
+  finishIntro: () => { if (get().screen === 'intro') set({ screen: 'setup' }); },
+  clearMontage: () => set({ montage: null }),
 
   startRun: async (motifId, motifName, mood, instrument) => {
     if (get().pending) return;
@@ -178,8 +197,14 @@ export const useGame = create<GameStore>((set, get) => ({
         type: 'choice-applied', choice, from, view: next,
         trustDelta: next.state.trust - view.state.trust, resonanceDelta: next.state.resonance - view.state.resonance,
       });
-      await new Promise((r) => setTimeout(r, get().settings.reducedMotion ? 250 : CONSEQUENCE_MS));
+      await new Promise((r) => setTimeout(r, get().settings.reducedMotion ? 250 : (CONSEQUENCE_BY_CHOICE[choice.id] ?? CONSEQUENCE_MS)));
       if (get().view?.runId !== view.runId) return; // the run was reset during the beat
+      // Some journeys between places are shown as a few seconds of film. The scene changes underneath it.
+      const cue = MONTAGES[`${from}>${next.state.currentNode}`];
+      if (cue && !get().settings.reducedMotion) {
+        await new Promise<void>((covered) => set({ montage: { ...cue, onCovered: covered } }));
+        if (get().view?.runId !== view.runId) return;
+      }
       set({ view: next, pending: false });
       gameEvents.emit({ type: 'scene-enter', nodeId: next.state.currentNode, from, view: next, resumed: false });
       // The feedback ribbon has done its job once the new scene has settled. The journal keeps the record.

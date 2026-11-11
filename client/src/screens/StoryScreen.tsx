@@ -37,7 +37,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
   useEffect(() => {
     if (peek) backdrop.clear = { x: 0.5, y: 0.5 };
     else if (tall) backdrop.clear = { x: 0.5, y: 0.3 };
-    else if (panelSide === 'left') backdrop.clear = { x: 0.5 + Math.min(0.22, 280 / window.innerWidth), y: 0.5 };
+    else if (panelSide === 'left') backdrop.clear = { x: 0.5 + Math.min(0.24, 310 / window.innerWidth), y: 0.5 };
     else backdrop.clear = { x: 0.5, y: 0.36 };
     return () => { backdrop.clear = { x: 0.5, y: 0.5 }; };
   }, [panelSide, tall, peek]);

@@ -132,6 +132,36 @@ mostly from the grade, not from covering the art.
 Drops are parked, not created. The falling set grows through the pool with a stride
 co-prime to its size so any amount of rain has the same mix of near, mid, and far drops.
 
+## 2026-11-11 — Second art drop: poses, props, UI pieces, films, new characters
+Everything on the wishlist arrived, plus five new characters and four films. Poses are
+textures on one sprite (variants share a canvas); the lantern anchor follows the pose, so
+note orbs rise from wherever the lantern is being held. Feet anchors are measured by the
+import tool, not typed.
+
+## 2026-11-11 — Lettering changed to match the logo (user direction)
+Cinzel read as too formal. Twenty-four faces were compared on screen beside the title logo;
+Almendra Bold was the closest in weight and flare. Alegreya carries long prose so 100-word
+scenes stay easy to read.
+
+## 2026-11-11 — Painted UI through nine-slice border images
+The banner, story panel, and amber button from the art pack are applied as CSS
+`border-image` so corners and flourishes keep their shape at any size. The hover shine on
+the amber button was dropped: it could not be clipped to the pill without losing the shadow.
+
+## 2026-11-11 — Films: intro on a new journey, silent excerpts as montages
+The intro needs a user gesture for sound, so it plays right after "Begin". Montages are
+muted (the game's music continues underneath), cover the scene change, start only if the
+video is ready within 2.6 s, and are skipped by any key or click. Reduced motion skips them.
+
+## 2026-11-11 — Staying on one renderer
+Three.js and Blender were offered. The game is 2D painted art with particles, shaders, and
+filters, all of which the existing Pixi WebGL pipeline already does. A second renderer would
+cost a second context and compositing for no visible gain, so it was not added.
+
+## 2026-11-11 — Sigils and the carried crystal draw in the effects layer
+Inside the graded scene layer they were dimmed with the storm and nearly invisible. They now
+live in an overlay that tracks the plate but is not darkened, and sit clear of the characters.
+
 ---
 
 # Phase reports
@@ -230,3 +260,28 @@ verified: the synths were tuned from parameters and a level reading, not by ear.
 **Cut:** puddle *reflections* of the scene are not rendered; wet surfaces have ripples and
 highlights only. Painted cloud sprites would look better than the procedural ones.
 **Debt:** thunder, rain, and wind need a listening pass on real speakers.
+
+## Phase 7 — Sync (with the second art drop)
+**Built:** synthesized interface and world sounds (hover tick, confirm chime voiced from
+the player's motif, meter sparkle, page-fold whoosh, moth flutter, rune whoosh, sub-boom
+under the shockwave, pulse taps, echo notes, the great bell); music-driven visuals (bell
+notes ripple light from the town, pad notes swell the sky and aurora, pulse notes beat the
+lanterns and light the bridge boards, a waveform ribbon on the horizon, particle energy
+from loudness); weather as orchestration (rain accents on the beat scaled by resonance,
+thunder placed on the bar at key choices); the bridge showpiece (six beats of pulse, one
+board per beat, each beat pushing the rain back; or notes crossing the gorge and returning
+with lightning answering); three finales (lightning rings the bell and windows ignite;
+the storm shatters into colored notes and the town re-tints on each beat; the wind dies
+and light settles like snow); character poses; the crystal prop; painted sigils and
+clouds; five background characters; the intro film, two montages, and a cinematics
+gallery; new lettering and painted UI; per-ending journey card art.
+**Verified in a browser:** intro film (captions in quiet mode), both montages, every scene
+with its cast, the Restore finale mid-shockwave, the Remix finale from storm to resolution,
+the bell chamber with a locked Restore, the carried crystal, the journey card. Full
+quiet-mode runs to two endings with no console errors. 148 server tests pass; build passes.
+**Not verified:** anything audible. The preview pane froze its audio clock during the final
+sound-on run, so the new sound effects and finale audio ran without errors but were not
+measured or heard. The Quiet finale was not watched end to end.
+**Cut:** the empty-cradle prop is imported but unused (it cannot cleanly cover the painted
+crystal). The first intro cut appears only in the gallery.
+**Debt:** a full listening pass. The repository now carries 54 MB of video.
