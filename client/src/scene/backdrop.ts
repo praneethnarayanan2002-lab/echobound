@@ -1,4 +1,4 @@
-import { Assets, BlurFilter, ColorMatrixFilter, Container, Graphics, Sprite, type Filter, type Texture } from 'pixi.js';
+import { Assets, BlurFilter, ColorMatrixFilter, Container, DisplacementFilter, Graphics, Sprite, type Filter, type Texture } from 'pixi.js';
 import type { Mood } from '../shared/music';
 import { stage } from '../vfx/stage';
 import generatedLights from './lights.generated.json';
@@ -10,8 +10,14 @@ import {
 const LIGHTS = generatedLights as unknown as Record<PlateId, [number, number, number][]>;
 const FADE_SECONDS = 0.9;
 const GRADE_SECONDS = 1.5;
+/** How far, in screen pixels, the nearest and farthest parts of a painting part company as the view shifts. */
+const DEPTH_SHIFT = { x: 34, y: 18 };
+const DEPTH_COLS = 96, DEPTH_ROWS = 54;
 
-interface LightSprite { sprite: Sprite; base: number; phase: number; speed: number; size: number }
+/** A painting's depth: the texture that bends it on screen, and the same values for placing things on it. */
+export interface PlateDepth { texture: Texture; grid: Float32Array }
+
+interface LightSprite { sprite: Sprite; base: number; phase: number; speed: number; size: number; x: number; y: number; depth: number }
 interface ActorSprite { spec: Actor; sprite: Sprite; shadow: Graphics; shown: number; baseScale: number; phase: number; pose: string; poseLeft: number }
 interface SigilSprite { sprite: Sprite; pool: Sprite; id: 'restore' | 'remix' | 'quiet'; phase: number }
 
@@ -50,14 +56,40 @@ class PlateLayer {
   lightLevel = 1;
 
   private tex: Map<string, Texture>;
+  /** Bends the painting by its depth map, so near things move more than far things. */
+  private bend: DisplacementFilter | null = null;
+  private depthGrid: Float32Array | null = null;
+  /** The current shift in plate pixels per unit of depth; lights and characters ride along with it. */
+  private shiftX = 0;
+  private shiftY = 0;
 
-  constructor(id: SceneId, texture: Texture, glowTex: Texture, tex: Map<string, Texture>) {
+  /** How near the painting is at a point, 0 (far) to 1 (near). Half when there is no depth map. */
+  depthAt(nx: number, ny: number): number {
+    if (!this.depthGrid) return 0.5;
+    const gx = Math.min(DEPTH_COLS - 1, Math.max(0, Math.round(nx * (DEPTH_COLS - 1))));
+    const gy = Math.min(DEPTH_ROWS - 1, Math.max(0, Math.round(ny * (DEPTH_ROWS - 1))));
+    return this.depthGrid[gy * DEPTH_COLS + gx];
+  }
+
+  constructor(id: SceneId, texture: Texture, glowTex: Texture, tex: Map<string, Texture>, depth: PlateDepth | null) {
     this.tex = tex;
     this.id = id;
     this.cfg = SCENES[id];
     this.sprite = new Sprite(texture);
     this.box.addChild(this.sprite);
-    if (this.cfg.blur > 0) this.sprite.filters = [new BlurFilter({ strength: this.cfg.blur, quality: 3 })];
+    const plateFilters: Filter[] = this.cfg.blur > 0 ? [new BlurFilter({ strength: this.cfg.blur, quality: 3 })] : [];
+    if (depth && this.cfg.blur === 0) {
+      // The depth map lies exactly over the painting. It is never drawn; the filter reads it.
+      const map = new Sprite(depth.texture);
+      map.width = texture.width;
+      map.height = texture.height;
+      map.renderable = false;
+      this.box.addChild(map);
+      this.bend = new DisplacementFilter({ sprite: map, scale: 0 });
+      this.depthGrid = depth.grid;
+      plateFilters.push(this.bend);
+    }
+    if (plateFilters.length) this.sprite.filters = plateFilters;
 
     this.lights.blendMode = 'add';
     for (const [lx, ly, lr] of LIGHTS[this.cfg.plate] ?? []) {
@@ -68,7 +100,7 @@ class PlateLayer {
       s.scale.set(size / glowTex.width);
       s.tint = 0xffc978;
       this.lights.addChild(s);
-      this.lightSprites.push({ sprite: s, base: Math.min(0.5, 0.16 + lr * 9), phase: Math.random() * 6.283, speed: 0.6 + Math.random() * 2.2, size });
+      this.lightSprites.push({ sprite: s, base: Math.min(0.5, 0.16 + lr * 9), phase: Math.random() * 6.283, speed: 0.6 + Math.random() * 2.2, size, x: s.x, y: s.y, depth: this.depthAt(lx, ly) });
     }
     // Volumetric shafts: long soft beams from windows and lanterns, breathing slowly.
     for (const [sx, sy, angle, length, width] of this.cfg.shafts) {
@@ -206,6 +238,18 @@ class PlateLayer {
     }
     this.box.position.set(x, y);
     this.box.scale.set(scale);
+    if (this.bend) {
+      // The same sway that slides the painting also parts its near and far planes.
+      const on = !still && stage.tier !== 'low';
+      const sx = on ? (px + Math.sin(time * 0.07) * 0.5) * DEPTH_SHIFT.x : 0;
+      const sy = on ? (py + Math.cos(time * 0.05) * 0.4) * DEPTH_SHIFT.y : 0;
+      this.bend.enabled = on;
+      this.bend.scale.x = sx;
+      this.bend.scale.y = sy;
+      this.shiftX = sx / scale;
+      this.shiftY = sy / scale;
+      for (const l of this.lightSprites) l.sprite.position.set(l.x - (l.depth - 0.5) * this.shiftX, l.y - (l.depth - 0.5) * this.shiftY);
+    }
     this.overlay.position.set(x, y);
     this.overlay.scale.set(scale);
     this.overlay.alpha = this.alpha;
@@ -255,11 +299,17 @@ class PlateLayer {
       if (a.phase < 0) { a.phase = Math.min(0, a.phase + dt); breathe += Math.sin((a.phase / -0.18) * Math.PI) * 0.05; if (a.phase === 0) a.phase = Math.random() * 6.283; }
       a.sprite.scale.y = a.baseScale * (1 + breathe);
       const float = a.spec.id === 'echo' || a.spec.id === 'tock' ? (still ? 0 : Math.sin(time * 1.3 + 1) * th * 0.006) : 0;
-      a.sprite.position.y = a.spec.y * th + (1 - a.shown) * 26 + float;
+      // A figure stands on the painting, so it moves with the ground under its feet.
+      const lean = this.depthAt(a.spec.x, a.spec.y - 0.02) - 0.5;
+      const ox = -lean * this.shiftX, oy = -lean * this.shiftY;
+      a.sprite.position.x = a.spec.x * tw + ox;
+      a.shadow.position.x = a.spec.x * tw + ox;
+      a.shadow.position.y = a.spec.y * th - a.spec.h * th * 0.012 + oy;
+      a.sprite.position.y = a.spec.y * th + (1 - a.shown) * 26 + float + oy;
       a.sprite.rotation = still ? 0 : Math.sin(time * 0.8 + Math.abs(a.phase)) * 0.006;
       if (a.spec.id === 'traveler' && this.lanternGlow) {
         const [lx, ly] = actorPoint(a.spec, 'lantern', a.pose);
-        this.lanternGlow.position.set(lx * tw, ly * th);
+        this.lanternGlow.position.set(lx * tw + ox, ly * th + oy);
       }
     }
     if (this.trappedMoth) {
@@ -299,8 +349,9 @@ class PlateLayer {
     const level = this.cfg.glow * glow * this.lightLevel;
     if (this.lanternGlow) {
       const f = 0.82 + 0.18 * Math.sin(time * 7.3) * Math.sin(time * 2.9 + 1);
-      this.lanternGlow.alpha = Math.min(1, 0.62 * f * glow * (1 + energy * 0.8));
-      this.lanternGlow.scale.set(((this.sprite.texture.height * 0.2) / this.lanternGlow.texture.width) * (1 + energy * 0.35));
+      // Kept small and soft: the lantern is often held beside the face, and must not wash it out.
+      this.lanternGlow.alpha = Math.min(0.6, 0.36 * f * glow * (1 + energy * 0.5));
+      this.lanternGlow.scale.set(((this.sprite.texture.height * 0.13) / this.lanternGlow.texture.width) * (1 + energy * 0.2));
     }
     for (const l of this.lightSprites) {
       const f = 0.78 + 0.22 * Math.sin(time * l.speed + l.phase) * Math.sin(time * l.speed * 0.37 + l.phase * 2.1);
@@ -369,6 +420,7 @@ class Backdrop {
   onBeforeSwap: ((from: SceneId, to: SceneId) => boolean) | null = null;
 
   private textures = new Map<PlateId, Texture>();
+  private depths = new Map<PlateId, PlateDepth>();
   /** Every character and prop texture, by sprite name. */
   readonly tex = new Map<string, Texture>();
   /** True while Restore is locked: its sigil sits dark in the floor. */
@@ -395,6 +447,21 @@ class Backdrop {
       const ids = Object.keys(PLATE_URL) as PlateId[];
       const loaded = await Promise.all(ids.map((id) => Assets.load<Texture>(PLATE_URL[id])));
       ids.forEach((id, i) => this.textures.set(id, loaded[i]));
+      // Depth maps are optional: a plate without one simply stays flat.
+      const depthTex = await Promise.all(ids.map((id) => Assets.load<Texture>(PLATE_URL[id].replace('.webp', '-depth.webp')).catch(() => null)));
+      ids.forEach((id, i) => {
+        const t = depthTex[i];
+        const img = t?.source.resource as CanvasImageSource | undefined;
+        if (!t || !img) return;
+        const c = document.createElement('canvas');
+        c.width = DEPTH_COLS; c.height = DEPTH_ROWS;
+        const g = c.getContext('2d', { willReadFrequently: true })!;
+        g.drawImage(img, 0, 0, DEPTH_COLS, DEPTH_ROWS);
+        const px = g.getImageData(0, 0, DEPTH_COLS, DEPTH_ROWS).data;
+        const grid = new Float32Array(DEPTH_COLS * DEPTH_ROWS);
+        for (let k = 0; k < grid.length; k++) grid[k] = px[k * 4] / 255;
+        this.depths.set(id, { texture: t, grid });
+      });
       const names = [...ACTOR_SPRITE_NAMES, ...Object.values(MOTH_SPRITES), ...Object.values(PROP_SPRITES)];
       const loadedSprites = await Promise.all(names.map((n) => Assets.load<Texture>(spriteUrl(n)).catch(() => null)));
       names.forEach((n, i) => { const t = loadedSprites[i]; if (t) this.tex.set(n, t); });
@@ -418,7 +485,7 @@ class Backdrop {
     const cfg = SCENES[id];
     // A transition effect may take over the swap (it snapshots the old scene and reveals the new one).
     const handled = !instant && this.current && this.onBeforeSwap ? this.onBeforeSwap(this.current.id, id) : false;
-    const layer = new PlateLayer(id, this.textures.get(cfg.plate)!, this.glowTex, this.tex);
+    const layer = new PlateLayer(id, this.textures.get(cfg.plate)!, this.glowTex, this.tex, this.depths.get(cfg.plate) ?? null);
     layer.mothTrapped = !this.flags.mothRescued;
     layer.alpha = instant || handled || !this.current ? 1 : 0;
     layer.box.alpha = layer.alpha;
@@ -483,6 +550,31 @@ class Backdrop {
     return { x: c.x + nx * c.w, y: c.y + ny * c.h };
   }
 
+  /** Where the people in the scene are on screen right now: their outline box and a circle on the face. */
+  private figures: { x0: number; y0: number; x1: number; y1: number; hx: number; hy: number; hr2: number }[] = [];
+
+  /**
+   * How much of a raindrop shows at a screen point. Far and middle rain is hidden by anything
+   * in the painting that stands nearer, and by people. Near rain falls in front of everything
+   * but thins over a figure and never crosses a face.
+   */
+  rainVisibility(x: number, y: number, layer: number): number {
+    const c = this.current;
+    if (!c) return 1;
+    const d = c.depthAt((x - c.x) / c.w, (y - c.y) / c.h);
+    let seen = 1;
+    if (layer === 0) seen = d < 0.22 ? 1 : d > 0.36 ? 0 : (0.36 - d) / 0.14;
+    else if (layer === 1) seen = d < 0.55 ? 1 : d > 0.72 ? 0 : (0.72 - d) / 0.17;
+    if (seen === 0) return 0;
+    for (const f of this.figures) {
+      if (x < f.x0 || x > f.x1 || y < f.y0 || y > f.y1) continue;
+      if (layer < 2) return 0;
+      const dx = x - f.hx, dy = y - f.hy;
+      return dx * dx + dy * dy < f.hr2 ? 0 : seen * 0.5;
+    }
+    return seen;
+  }
+
   /** Put an actor in the current scene into a pose for a while. */
   pose(id: ActorId, pose: string, seconds = 1.4) { this.current?.setPose(id, pose, seconds); }
 
@@ -524,6 +616,13 @@ class Backdrop {
       c.layout(W, H, px, py, time, this.still, cx, cy, this.kick, fh);
       c.animateCast(time, dt, this.flags, this.still, this.sigilLocked);
       c.flicker(time, 1 + this.warmth * 0.5, this.energy);
+      this.figures.length = 0;
+      for (const a of c.actors) {
+        if (a.shown < 0.5 || a.spec.id === 'echo') continue;
+        const b = a.sprite.getBounds();
+        const pad = b.width * 0.06;
+        this.figures.push({ x0: b.x + pad, y0: b.y, x1: b.x + b.width - pad, y1: b.y + b.height, hx: b.x + b.width / 2, hy: b.y + b.height * 0.17, hr2: (b.height * 0.2) ** 2 });
+      }
     }
     for (let i = this.outgoing.length - 1; i >= 0; i--) {
       const o = this.outgoing[i];

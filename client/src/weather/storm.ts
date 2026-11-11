@@ -68,10 +68,11 @@ class StormDirector {
     rain.install();
     clouds.install();
     lightning.install();
+    rain.visibility = (x, y, layer) => backdrop.rainVisibility(x, y, layer);
     rain.onLand = (x, y, layer) => {
       // A share of landing drops throw a splash; near drops splash more.
-      if (Math.random() < (0.05 + layer * 0.05) * stage.density) {
-        stage.glow.spawn({ x, y, life: 0.22, size: 9 + layer * 5, endSize: 20 + layer * 8, color: 0xcfe6ff, alpha: 0.4, fadeIn: 0.1, tex: TEX.splash });
+      if (layer > 0 && Math.random() < 0.05 * layer * stage.density && backdrop.rainVisibility(x, y, layer) > 0.9) {
+        stage.glow.spawn({ x, y, life: 0.2, size: 6 + layer * 3, endSize: 13 + layer * 5, color: 0xb4c2f2, alpha: 0.26, fadeIn: 0.1, tex: TEX.splash });
       }
     };
     stage.onRender((_i, time, frameMs) => this.update(Math.min(0.1, frameMs / 1000), time));
@@ -196,14 +197,14 @@ class StormDirector {
 
     // Wet surfaces: ripples and glistening highlights where the rain lands.
     if (cfg.wet.length && amount > 0.01) {
-      this.acc.ripple += amount * 16 * dt * stage.density;
+      this.acc.ripple += amount * 6 * dt * stage.density;
       while (this.acc.ripple >= 1) {
         this.acc.ripple -= 1;
         const r = cfg.wet[Math.floor(Math.random() * cfg.wet.length)];
         const p = backdrop.project(rand(r[0], r[2]), rand(r[1], r[3]));
-        stage.glow.spawn({ x: p.x, y: p.y, life: rand(0.5, 0.9), size: 5, endSize: rand(26, 54), color: 0xbfe6ff, alpha: 0.32, fadeIn: 0.1, tex: TEX.ring, stretch: 0.32 });
+        stage.glow.spawn({ x: p.x, y: p.y, life: rand(0.5, 0.8), size: 4, endSize: rand(14, 30), color: 0xaebdf0, alpha: 0.2, fadeIn: 0.1, tex: TEX.ring, stretch: 0.3 });
       }
-      this.acc.glint += (2 + amount * 7) * dt * stage.density;
+      this.acc.glint += (1 + amount * 3.5) * dt * stage.density;
       while (this.acc.glint >= 1) {
         this.acc.glint -= 1;
         const r = cfg.wet[Math.floor(Math.random() * cfg.wet.length)];

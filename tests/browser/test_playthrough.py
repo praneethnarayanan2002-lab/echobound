@@ -84,6 +84,12 @@ def start(page, motif="Night Window"):
     page.get_by_role("heading", name=TITLES[0]).wait_for()
 
 
+def skip_song(page):
+    """An ending is followed by the song. Wait for it to begin, then skip it."""
+    page.get_by_role("button", name="Skip the song").click(timeout=15000)
+    page.locator(".song-stage").wait_for(state="detached")
+
+
 def choose(page, label: str, then: str):
     page.get_by_role("button", name=label).click()
     page.get_by_role("heading", name=then).wait_for(timeout=15000)
@@ -102,6 +108,15 @@ def test_restore_route_to_the_journey_card(page):
     assert "choice-locked" not in (restore.get_attribute("class") or "")
     restore.click()
     page.get_by_role("heading", name="The Remembered Song").wait_for(timeout=15000)
+    # The finale: the song written by those five choices is performed, words and all.
+    song = page.get_by_role("dialog", name="Your song: Night Window, Remembered")
+    song.wait_for(timeout=15000)
+    words = song.inner_text()
+    for line in ("One window burning in the night", "I chased the brightest flame ahead", "My steady heartbeat built the bridge",
+                 "Two voices climbing up the stair", "And Lumen sings its song again"):
+        assert line in words, line
+    assert song.locator(".song-part").count() == 5
+    skip_song(page)
     page.get_by_role("button", name="View your journey card").click()
     card = page.locator(".journey-card")
     card.wait_for()
@@ -109,6 +124,12 @@ def test_restore_route_to_the_journey_card(page):
     assert "The Remembered Song" in text and "Night Window" in text
     assert "You held the bridge with a steady pulse" in text
     assert "This is the song Lumen remembers." in text
+    assert "night window, remembered" in text.lower() and "And Lumen sings its song again" in text
+    # The song can be heard again from the card, and Escape leaves it.
+    page.get_by_role("button", name="Play your song").click()
+    page.locator(".song-stage").wait_for()
+    page.keyboard.press("Escape")
+    page.locator(".song-stage").wait_for(state="detached")
     page.get_by_role("button", name="Play again").click()
     page.get_by_role("heading", name="Choose a Theme").wait_for()
     assert page.errors == []
@@ -127,6 +148,8 @@ def test_locked_restore_explains_itself_and_keyboard_finishes_quiet(page):
     assert page.get_by_role("heading", name=TITLES[4]).is_visible()
     page.keyboard.press("3")                               # let the bell rest
     page.get_by_role("heading", name="The Gentle Morning").wait_for(timeout=15000)
+    assert "And Lumen rests, the bell can sleep" in page.get_by_role("dialog", name="Your song: Lullaby for River Letter").inner_text(timeout=15000)
+    skip_song(page)
     page.locator('.prose[aria-label*="The moth folds its wings"]').wait_for()
     assert page.errors == []
 

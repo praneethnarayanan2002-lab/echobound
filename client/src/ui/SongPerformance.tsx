@@ -1,0 +1,184 @@
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { audio } from '../audio/engine';
+import { PART_NAMES, buildSong, type PartId } from '../audio/song';
+import { SongPlayer } from '../audio/songPlayer';
+import { useGame } from '../state/store';
+import { SongStage } from '../three/songStage';
+import { stage } from '../vfx/stage';
+
+const PARTS: PartId[] = ['melody', 'harmony', 'rhythm', 'voice', 'bell'];
+const PLATE: Record<string, string> = { E_RESTORE: 'restore', E_REMIX: 'remix', E_QUIET: 'quiet' };
+/** Who is shown, anime-style, as each part joins: a panel cuts across the screen with their portrait. */
+const CUT_INS: Record<string, { art: string; name: string }> = {
+  melody: { art: 'char_traveler_playing', name: 'The Traveler' },
+  'harmony:moth': { art: 'char_moth_up', name: 'The Lantern Moth' },
+  'harmony:lantern': { art: 'prop_lantern', name: 'The Brightest Lantern' },
+  'rhythm:pulse': { art: 'char_traveler_tapping', name: 'A Steady Pulse' },
+  'rhythm:echo': { art: 'char_echo', name: 'The Echo' },
+  'voice:keeper': { art: 'char_keeper_walking', name: 'The Tower Keeper' },
+  'voice:crystal': { art: 'prop_crystal', name: 'The Resonance Crystal' },
+};
+
+/**
+ * The finale: the song the player wrote, performed once, staged like an anime set piece. The
+ * painted bell hangs in depth, each part arrives with a character cut-in, the words slam in and
+ * light up syllable by syllable with the singing, and the last note lands on an impact frame.
+ * It ends on its own, or with Skip.
+ */
+export function SongPerformance() {
+  const cue = useGame((s) => s.song);
+  const close = useGame((s) => s.closeSong);
+  const settings = useGame((s) => s.settings);
+  const soundMode = useGame((s) => s.soundMode);
+  const host = useRef<HTMLDivElement>(null);
+  const leaveRef = useRef<() => void>(() => {});
+  const song = useMemo(() => (cue ? buildSong(cue.input, cue.motifId) : null), [cue]);
+  /** How many syllables have been sung, which line is current, and which parts have joined. */
+  const [sung, setSung] = useState(0);
+  const [lineIndex, setLineIndex] = useState(-1);
+  const [joined, setJoined] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [struck, setStruck] = useState(false);
+
+  useEffect(() => {
+    if (!song || !cue || !host.current) return;
+    setSung(0); setLineIndex(-1); setJoined(0); setProgress(0); setLeaving(false); setStruck(false);
+    const plate = PLATE[cue.endingId] ?? 'restore';
+    const player = new SongPlayer(song);
+    // A fresh canvas for every performance: a WebGL context is not reused once it has been released.
+    const canvas = document.createElement('canvas');
+    canvas.className = 'song-canvas';
+    host.current.appendChild(canvas);
+    // Without WebGL the song still plays and the words still light; only the stage is missing.
+    let world: SongStage | null = null;
+    try {
+      world = new SongStage(canvas, song, {
+        plateUrl: `/art/${plate}-960.webp`, depthUrl: `/art/${plate}-depth.webp`, quality: stage.tier, still: settings.reducedMotion,
+      });
+    } catch (e) {
+      console.warn('[song] 3D stage unavailable:', (e as Error).message);
+    }
+    void player.start();
+    if (import.meta.env.DEV) (window as unknown as { __echobound: Record<string, unknown> }).__echobound.song = { player, world };
+    // Once the stage has faded in over it, the painted world stops drawing.
+    const rest = window.setTimeout(() => stage.suspend(true), 900);
+
+    const starts = song.lines.flatMap((l) => l.syllables.map((s) => s.beat));
+    const partOrder = PARTS.filter((p) => song.lines.some((l) => l.part === p));
+    let last = performance.now(), done = false, raf = 0, timer = 0;
+    let shownSung = 0, shownLine = -1, shownJoined = 0, shownProgress = 0, shownStruck = false;
+    const hasBell = song.lines.some((l) => l.part === 'bell');
+    const leave = () => {
+      if (done) return;
+      done = true;
+      setLeaving(true);
+      player.stop();
+      stage.suspend(false);
+      window.setTimeout(close, 800);
+    };
+    leaveRef.current = leave;
+    const tick = () => {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const beat = player.beat();
+      world?.update(beat, audio.paused ? 0 : dt);
+      let n = 0;
+      while (n < starts.length && starts[n] <= beat) n++;
+      if (n !== shownSung) { shownSung = n; setSung(n); }
+      let li = -1;
+      song.lines.forEach((l, i) => { if (beat >= l.startBeat - 1.5) li = i; });
+      if (li !== shownLine) { shownLine = li; setLineIndex(li); }
+      const j = partOrder.filter((p) => beat >= song.partBeats[p] - 0.5).length;
+      if (j !== shownJoined) { shownJoined = j; setJoined(j); }
+      const pr = Math.round(Math.min(1, Math.max(0, beat / song.totalBeats)) * 200) / 200;
+      if (pr !== shownProgress) { shownProgress = pr; setProgress(pr); }
+      if (hasBell && !shownStruck && beat >= song.lastNoteBeat) { shownStruck = true; setStruck(true); }
+      if (beat >= song.totalBeats) leave();
+    };
+    // A hidden development pane throttles animation frames; the keep-alive loop uses a timer instead.
+    if (stage.keepAlive) timer = window.setInterval(tick, 16);
+    else { const loop = () => { tick(); raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop); }
+    const onResize = () => world?.resize();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); leave(); } };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.clearTimeout(rest);
+      window.clearInterval(timer);
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onKey, true);
+      player.stop();
+      world?.dispose();
+      canvas.remove();
+      stage.suspend(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [song]);
+
+  if (!cue || !song) return null;
+  const partOrder = PARTS.filter((p) => song.lines.some((l) => l.part === p));
+  const newest = joined > 0 ? song.lines.find((l) => l.part === partOrder[joined - 1]) : null;
+  let counted = 0;
+  const quiet = soundMode === 'quiet' || settings.muted;
+  const cutIn = newest && newest.part !== 'bell' ? CUT_INS[newest.part === 'melody' ? 'melody' : `${newest.part}:${newest.layer}`] : null;
+
+  return (
+    <div className={`song-stage ending-${song.ending} ${leaving ? 'leaving' : ''} ${struck ? 'struck' : ''} ${settings.reduceFlashes ? 'no-flash' : ''}`} role="dialog" aria-modal="true" aria-label={`Your song: ${song.title}`}>
+      <div ref={host} className="song-canvas-host" aria-hidden="true" />
+      <div className="song-shade" aria-hidden="true" />
+      <div className="song-halftone" aria-hidden="true" />
+      {/* A burst of speed lines on every new line, and a long one on the last note. */}
+      {lineIndex >= 0 && <div key={`burst-${lineIndex}`} className="song-speed burst" aria-hidden="true" />}
+      {struck && <div className="song-speed long" aria-hidden="true" />}
+      {struck && <div className="song-impact" aria-hidden="true" />}
+      {struck && <p className="song-last" aria-hidden="true"><span>The</span> Last Note</p>}
+      {cutIn && newest && (
+        <div key={`cut-${newest.part}`} className={`cut-in part-${newest.part} ${joined % 2 ? 'from-left' : 'from-right'}`} aria-hidden="true">
+          <div className="cut-in-band">
+            <div className="cut-in-lines" />
+            <img src={`/art/${cutIn.art}.webp`} alt="" draggable={false} />
+            <p className="cut-in-text"><span>{PART_NAMES[newest.part]}</span><strong>{cutIn.name}</strong></p>
+          </div>
+        </div>
+      )}
+
+      <header className="song-head">
+        <p className="song-kicker">The song you wrote in Lumen</p>
+        <h2 className={`song-title ${lineIndex >= 0 ? 'small' : ''}`}>{song.title}</h2>
+        {quiet && <p className="song-quiet">Quiet mode: the song is shown, not played.</p>}
+      </header>
+
+      <ol className="song-parts" aria-label="Parts of the song">
+        {partOrder.map((p, i) => (
+          <li key={p} className={`song-part part-${p} ${i < joined ? 'on' : ''}`}>
+            <span className="song-part-dot" aria-hidden="true" />{PART_NAMES[p]}
+          </li>
+        ))}
+      </ol>
+      {newest && <p className="song-note" key={newest.part}><b>{newest.place}.</b> {newest.note}</p>}
+
+      <div className="song-lyrics" aria-live="off">
+        {song.lines.map((line, li) => {
+          const base = counted;
+          counted += line.syllables.length;
+          const state = li === lineIndex ? 'now' : li === lineIndex - 1 ? 'before' : li < lineIndex ? 'gone' : 'ahead';
+          return (
+            <p key={li} className={`song-line line-${state} part-${line.part}`} aria-hidden={state !== 'now'}>
+              {line.syllables.map((s, k) => (
+                <Fragment key={k}>{s.wordStart && k > 0 ? ' ' : ''}<span className={`syl ${base + k < sung ? 'sung' : ''} ${base + k === sung - 1 ? 'latest' : ''}`}>{s.text}</span></Fragment>
+              ))}
+            </p>
+          );
+        })}
+      </div>
+      {/* Screen readers get the whole lyric once, not syllable by syllable. */}
+      <p className="sr-only">{song.lines.map((l) => l.syllables.map((s, k) => (s.wordStart && k > 0 ? ' ' : '') + s.text).join('')).join('. ')}.</p>
+
+      <div className="song-bar" aria-hidden="true"><span style={{ width: `${progress * 100}%` }} /></div>
+      <button type="button" className="btn btn-night song-skip" onClick={() => leaveRef.current()} autoFocus>Skip the song</button>
+    </div>
+  );
+}

@@ -115,17 +115,17 @@ function onNote(e: NoteVisualEvent) {
     const from = (e.preview && lastPreview && domCenter(`[data-orb="${lastPreview}"]`)) || anchor('lantern');
     // The traveler lifts the lantern as the motif sounds, and the notes rise from it.
     if (!e.preview || sceneId !== 'setup') backdrop.pose('traveler', 'playing', 1.5);
-    noteBurst(e.motifIndex, from, e.preview ? 1 : 0.85);
+    noteBurst(e.motifIndex, from, e.preview ? 1 : 0.7);
     backdrop.energy = Math.max(backdrop.energy, 0.4);
-  } else {
+  } else if (Math.random() < 0.4) {
+    // Now and then a stray note drifts up from above the lantern, clear of the face.
     const p = anchor('lantern');
-    glyphRise(p.x + rand(-20, 20), p.y - 20, NOTE_COLORS[Math.floor(Math.random() * 4)], 20);
+    glyphRise(p.x + rand(-16, 16), p.y - 46, NOTE_COLORS[Math.floor(Math.random() * 4)], 15);
   }
-  // Bell notes send a ripple of light out from the town and its tower.
-  if (!e.preview && has('town')) {
+  // The motif's own notes are answered by a soft glow far off, at the town and its tower.
+  if (!e.preview && e.motifIndex >= 0 && has('town')) {
     const t = anchor('town');
-    ringPulse(t.x, t.y, NOTE_COLORS[e.motifIndex >= 0 ? e.motifIndex : 0], 160 + e.velocity * 220, 0.9);
-    stage.glow.spawn({ x: t.x, y: t.y, life: 0.6, size: 60, endSize: 200, color: GOLD, alpha: 0.25, fadeIn: 0.1 });
+    stage.glow.spawn({ x: t.x, y: t.y, life: 0.7, size: 40, endSize: 130, color: NOTE_COLORS[e.motifIndex], alpha: 0.16, fadeIn: 0.15 });
   }
 }
 

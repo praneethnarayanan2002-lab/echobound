@@ -12,6 +12,7 @@ import { TitleScreen } from './screens/TitleScreen';
 import { useGame } from './state/store';
 import { DebugOverlay, debugExtras } from './ui/DebugOverlay';
 import { Montage } from './ui/Montage';
+import { SongPerformance } from './ui/SongPerformance';
 import { enterScene, installDirector } from './vfx/director';
 import { stage } from './vfx/stage';
 import { clouds } from './weather/clouds';
@@ -115,6 +116,7 @@ function Game() {
         {screen === 'journey' && <JourneyScreen />}
       </div>
       <Montage />
+      <SongPerformance />
       {needsResume && (
         <div className="toast" role="status">
           <span>Sound is paused.</span>

@@ -45,6 +45,8 @@ class VfxStage {
   minimal = false;
   /** Called when the tier changes, so other systems (shaders, aurora) can follow. */
   onTier: ((tier: 'high' | 'medium' | 'low') => void) | null = null;
+  /** True while another renderer covers the whole screen (the song stage). Nothing is simulated or drawn. */
+  suspended = false;
   private slowFor = 0;
   private fastFor = 0;
   bloom!: AdvancedBloomFilter;
@@ -106,13 +108,13 @@ class VfxStage {
       void timer;
       const onVisibility = () => {
         if (!this.app || keepAlive) return;
-        if (document.hidden) this.app.ticker.stop(); else { this.acc = 0; this.app.ticker.start(); }
+        if (document.hidden) this.app.ticker.stop(); else if (!this.suspended) { this.acc = 0; this.app.ticker.start(); }
       };
       document.addEventListener('visibilitychange', onVisibility);
       if (keepAlive) {
         // Browsers throttle animation frames in hidden or covered panes. Drive the loop from a timer.
         app.ticker.stop();
-        timer = window.setInterval(() => this.app?.ticker.update(performance.now()), 16);
+        timer = window.setInterval(() => { if (!this.suspended) this.app?.ticker.update(performance.now()); }, 16);
       } else if (document.hidden) onVisibility();
       this.ready = true;
     })();
@@ -124,6 +126,14 @@ class VfxStage {
 
   onStep(fn: StepFn): () => void { this.steppers.add(fn); return () => this.steppers.delete(fn); }
   onRender(fn: RenderFn): () => void { this.renderers.add(fn); return () => this.renderers.delete(fn); }
+
+  /** Stop or restart the whole canvas. Used while the 3D song stage is on top of it. */
+  suspend(on: boolean) {
+    if (this.suspended === on) return;
+    this.suspended = on;
+    if (!this.app || this.keepAlive) return;
+    if (on) this.app.ticker.stop(); else if (!document.hidden) { this.acc = 0; this.app.ticker.start(); }
+  }
 
   /** Freeze the simulation for a few frames (anticipation and impact). */
   hitPause(ms: number) { if (!this.calm) this.freeze = Math.max(this.freeze, ms); }

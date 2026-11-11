@@ -56,6 +56,9 @@ export interface SceneView {
 
 export interface JournalEntry { nodeId: NodeId; title: string; text: string }
 
+export interface SongLine { part: 'melody' | 'harmony' | 'rhythm' | 'voice' | 'bell'; place: string; layer: string; text: string; note: string }
+export interface SongView { title: string; lines: SongLine[]; complete: boolean }
+
 export interface RunView {
   runId: string;
   status: 'active' | 'finished';
@@ -68,6 +71,7 @@ export interface RunView {
   generation: 'ready' | 'pending';
   feedback: string | null;
   journal: JournalEntry[];
+  song: SongView;
 }
 
 export interface JourneyLayer {
@@ -91,4 +95,6 @@ export interface JourneyView {
   trust: number;
   resonance: number;
   closing: string;
+  song: SongView;
+  state: StoryState;
 }

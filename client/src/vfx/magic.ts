@@ -152,8 +152,8 @@ export function noteBurst(motifIndex: number, from: { x: number; y: number }, st
   const color = NOTE_COLORS[((motifIndex % 4) + 4) % 4];
   const spread = (motifIndex - 1.5) * 86;
   const to = { x: from.x + spread + rand(-14, 14), y: from.y - rand(190, 250) * strength };
-  flash(from.x, from.y, color, 120, 0.3, 0.5);
-  launchOrb({ from, to, color, dur: 0.62, arc: (motifIndex % 2 ? 0.22 : -0.22), size: 15, burst: Math.round(28 * strength), glyph: true });
+  flash(from.x, from.y, color, 70 * strength, 0.3, 0.3);
+  launchOrb({ from, to, color, dur: 0.62, arc: (motifIndex % 2 ? 0.22 : -0.22), size: 13, burst: Math.round(18 * strength), glyph: true });
 }
 
 // ---------------------------------------------------------------- resonance shockwave

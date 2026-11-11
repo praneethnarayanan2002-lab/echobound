@@ -27,6 +27,10 @@ export function Journal() {
             <li key={i}><b>{e.title}</b><span>{e.text}</span></li>
           ))}
         </ol>
+        <h3 className="journal-song-title">Your song so far</h3>
+        <ul className="journal-song">
+          {view.song.lines.map((l, i) => <li key={i}><span>{l.place}</span><i>{l.text.replace(/-/g, '')}</i></li>)}
+        </ul>
         <button ref={closeRef} type="button" className="btn" onClick={() => setOpen(false)}>Close</button>
       </div>
     </div>

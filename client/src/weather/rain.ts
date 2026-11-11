@@ -3,16 +3,20 @@ import { CELL, TEX } from '../vfx/atlas';
 import { stage } from '../vfx/stage';
 
 /**
- * Rain: thousands of pooled streaks at an angle set by the wind, in three depth layers.
- * Every drop has one permanent Pixi particle. Drops that are not needed are parked off
- * screen, so changing intensity never allocates.
+ * Rain: pooled streaks at an angle set by the wind, in three depth layers. Every drop has one
+ * permanent Pixi particle. Drops that are not needed are parked off screen, so changing
+ * intensity never allocates.
+ *
+ * The rain falls inside the painting, not on top of it. Each layer is hidden wherever the
+ * picture is nearer than that layer (far rain passes behind pillars, trees, and people), and
+ * no drop is drawn across a face. `visibility` supplies that answer for a point on screen.
  */
 const CAPACITY = 3200;
-// Near drops are long, fast, and bright; far drops are short, slow, and faint.
+// Far rain is most of it: short, fine, and faint, like mist. Near drops are few and soft.
 const LAYERS = [
-  { share: 0.45, speed: 620, len: 34, width: 0.7, alpha: 0.22 },
-  { share: 0.35, speed: 980, len: 62, width: 0.9, alpha: 0.36 },
-  { share: 0.2, speed: 1450, len: 110, width: 1.2, alpha: 0.5 },
+  { share: 0.58, speed: 560, len: 24, width: 0.55, alpha: 0.17 },
+  { share: 0.32, speed: 860, len: 44, width: 0.7, alpha: 0.24 },
+  { share: 0.1, speed: 1250, len: 74, width: 0.9, alpha: 0.3 },
 ] as const;
 
 export type RainMode = 'open' | 'glass' | 'none';
@@ -31,8 +35,10 @@ class Rain {
   mode: RainMode = 'none';
   /** Screen rectangle the rain is clipped to (windows, arches), or null for the whole screen. */
   region: { x: number; y: number; w: number; h: number } | null = null;
-  /** Rain color. The Remix ending turns the drops into colored notes. */
-  tint = 0xcfe6ff;
+  /** Rain color: the cool violet of the scenes' own shadows. The Remix ending turns the drops into colored notes. */
+  tint = 0xb4c2f2;
+  /** How much of a drop shows at a screen point, 0..1, for a depth layer (0 far, 2 near). */
+  visibility: ((x: number, y: number, layer: number) => number) | null = null;
   /** When set, each drop takes a color from this list. */
   palette: readonly number[] | null = null;
   /** Called when a drop lands, with its position. The storm uses a share of these for splashes. */
@@ -117,7 +123,9 @@ class Rain {
       p.x = this.x[i]; p.y = this.y[i];
       p.rotation = glass ? 0 : rot;
       p.scaleY = ((glass ? L.len * 0.7 : L.len) * (1 + gust * 0.3)) / CELL;
-      p.alpha = (glass ? L.alpha * 1.25 : L.alpha) * this.jitter[i];
+      // Sampled a little way up the streak, where most of its light is.
+      const seen = glass || !this.visibility ? 1 : this.visibility(this.x[i], this.y[i] - L.len * 0.4, this.layer[i]);
+      p.alpha = (glass ? L.alpha * 1.25 : L.alpha) * this.jitter[i] * seen;
       p.tint = this.palette ? this.palette[i % this.palette.length] : this.tint;
     }
   }

@@ -147,6 +147,33 @@ montages: `clip-descent.mp4` between the station and the grove, and `clip-crossi
 between the bridge and the tower. `tools/prepare_art.py` cuts them from the art pack with
 macOS `avconvert`. Reduced motion skips the montages.
 
+### The song
+
+Every place adds one part and one lyric line to a song, and the finale performs it.
+`server/content/song.py` holds the words (twelve lines, eight syllables each) and decides
+which lines a run has earned. `client/src/audio/song.ts` turns them into a 13-bar piece at
+88 BPM: the first sung line is the motif itself, each later line is a variation, and each
+part enters on the line where it was earned. `client/src/audio/voice.ts` is a synthesized
+singing voice (a formant synth) that sings each syllable on its vowel; no audio files and no
+outside service. In quiet mode the song is shown without sound.
+
+The performance (`client/src/ui/SongPerformance.tsx`, `client/src/three/`) is staged with
+Three.js, but nothing in it is a computer model: the bell, lantern, and crystal are cut from
+the game's paintings and pushed into relief with depth maps. Anime staging is layered on
+top in CSS: character cut-in panels, speed lines, slam-in gold lettering, and an impact
+frame on the last note (skipped when Reduce flashes is on). Skip the song with the button or
+Escape. The journey card shows the lyrics and plays the song again.
+
+### Depth
+
+`tools/make_depth.py` estimates a depth map for each plate with the Depth Anything V2 Small
+model (Apache-2.0, fetched once into `tools/.cache/`, not committed).
+`tools/make_props.py` uses the same model to lift the bell and a lantern out of the plates.
+In story scenes a displacement filter parts the near and far planes of each painting as the
+view sways; characters and lights ride the ground they stand on. Rain is drawn inside that
+depth: far rain is hidden by nearer scenery and by people, and no drop crosses a face.
+The lowest effects tier and Reduce motion turn the depth shift off.
+
 ### Lettering
 
 Headings, buttons, and labels use **Almendra** (chosen by eye against the title logo);

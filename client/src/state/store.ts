@@ -4,7 +4,7 @@ import { buildPlan, type ArrangementId } from '../audio/plans';
 import type { InstrumentId, Mood, MotifId } from '../shared/music';
 import { api, ApiFailure, newRequestId } from './api';
 import { gameEvents } from './events';
-import type { ChoiceView, JourneyView, NodeId, RunView } from './types';
+import type { ChoiceView, JourneyView, NodeId, RunView, SongView } from './types';
 
 export type Screen = 'title' | 'intro' | 'setup' | 'story' | 'journey';
 
@@ -16,6 +16,10 @@ const MONTAGES: Record<string, Omit<MontageCue, 'onCovered'>> = {
   'S0>S1': { src: '/video/clip-descent.mp4', start: 0, end: 4.2, caption: 'Down from the station, toward the grove' },
   'S2>S3': { src: '/video/clip-crossing.mp4', start: 0, end: 5.5, caption: 'Across the glass, to the tower door' },
 };
+/** A finished song and where it was finished, ready to be performed. */
+export interface SongCue { input: SongView; motifId: MotifId; endingId: NodeId }
+/** How long the painted finale holds the screen before the song takes over. */
+const SONG_DELAY_MS = 4400;
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 
 export interface Settings {
@@ -83,6 +87,10 @@ interface GameStore {
   /** The browser would not restart sound on its own after the tab came back. */
   needsResume: boolean;
   journalOpen: boolean;
+  /** The song being performed right now, or null. */
+  song: SongCue | null;
+  /** True from the moment an ending is reached until its song has played (or been skipped). */
+  songPending: boolean;
   settings: Settings;
 
   boot: () => Promise<void>;
@@ -96,6 +104,9 @@ interface GameStore {
   choose: (choice: ChoiceView, at?: { x: number; y: number } | null) => Promise<void>;
   setPreference: (prefs: { mood?: Mood; preferredInstrument?: InstrumentId }) => Promise<void>;
   openJourney: () => Promise<void>;
+  /** Perform the finished song: from the ending scene, or again from the journey card. */
+  openSong: () => void;
+  closeSong: () => void;
   replay: () => void;
   setPaused: (p: boolean) => void;
   setJournalOpen: (o: boolean) => void;
@@ -128,6 +139,8 @@ export const useGame = create<GameStore>((set, get) => ({
   paused: false,
   needsResume: false,
   journalOpen: false,
+  song: null,
+  songPending: false,
   settings: loadSettings(),
 
   boot: async () => {
@@ -216,8 +229,15 @@ export const useGame = create<GameStore>((set, get) => ({
         await new Promise<void>((covered) => set({ montage: { ...cue, onCovered: covered } }));
         if (get().view?.runId !== view.runId) return;
       }
-      set({ view: next, pending: false });
+      set({ view: next, pending: false, songPending: next.scene.isEnding });
       gameEvents.emit({ type: 'scene-enter', nodeId: next.state.currentNode, from, view: next, resumed: false });
+      if (next.scene.isEnding) {
+        // The painted finale has its moment; then the town's song is performed.
+        window.setTimeout(() => {
+          const now = get();
+          if (now.view?.runId === next.runId && now.screen === 'story' && now.songPending) now.openSong();
+        }, get().settings.reducedMotion ? 1200 : SONG_DELAY_MS);
+      }
       // The feedback ribbon has done its job once the new scene has settled. The journal keeps the record.
       const shown = next.feedback;
       window.setTimeout(() => { if (get().feedback === shown) set({ feedback: null }); }, 5200);
@@ -263,11 +283,26 @@ export const useGame = create<GameStore>((set, get) => ({
     }
   },
 
+  openSong: () => {
+    const { view, journey, screen, song } = get();
+    if (song) return;
+    if (screen === 'journey' && journey) set({ song: { input: journey.song, motifId: journey.motifId, endingId: journey.endingId } });
+    else if (screen === 'story' && view?.state.endingId && view.song.complete) set({ song: { input: view.song, motifId: view.state.motifId, endingId: view.state.endingId } });
+  },
+
+  closeSong: () => {
+    const { song, view, screen } = get();
+    if (!song) return;
+    set({ song: null, songPending: false });
+    // The scene's own loop comes back under the ending.
+    if (view && (screen === 'story' || screen === 'journey')) playMusicFor(view);
+  },
+
   replay: () => {
     saveLocal(RUN_KEY, null);
     audio.stopMusic(0.8);
     gameEvents.emit({ type: 'run-reset' });
-    set({ view: null, savedRun: null, journey: null, screen: 'setup', feedback: null, error: null, journalOpen: false });
+    set({ view: null, savedRun: null, journey: null, song: null, songPending: false, screen: 'setup', feedback: null, error: null, journalOpen: false });
   },
 
   setPaused: (p) => {

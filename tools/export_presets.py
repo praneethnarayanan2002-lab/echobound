@@ -1,5 +1,5 @@
-"""Write a sample of the server's prepared music plans to a JSON fixture, so the client's
-validator can be tested against exactly what the server sends.
+"""Write the server's prepared music plans and every finished song to JSON fixtures, so the
+client's validator and song builder can be tested against exactly what the server sends.
 
     .venv/bin/python tools/export_presets.py
 """
@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from server.content.song import build_song  # noqa: E402
 from server.music.presets import build_plan  # noqa: E402
 from server.story.catalog import NODES  # noqa: E402
 from server.story.engine import apply_choice, initial_state  # noqa: E402
@@ -41,6 +42,17 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(plans, separators=(",", ":")) + "\n")
     print(f"{len(plans)} plans -> {out.relative_to(ROOT)}")
+
+    # One entry per distinct finished song: the motif and the five choices that shaped it.
+    songs = {}
+    for motif in ("little_lantern", "night_window", "river_letter"):
+        for state in walk(initial_state(motif, "calm", "bell")):
+            if state.endingId:
+                song = build_song(state)
+                songs[motif + "|" + "|".join(l.layer for l in song.lines)] = {"motifId": motif, "song": song.model_dump()}
+    out = ROOT / "client" / "src" / "shared" / "fixtures" / "server-songs.json"
+    out.write_text(json.dumps(list(songs.values()), separators=(",", ":")) + "\n")
+    print(f"{len(songs)} songs -> {out.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

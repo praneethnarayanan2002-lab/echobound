@@ -335,3 +335,50 @@ sound actually playing.
 **Built:** intro-only video flow; gallery removed; montage clips trimmed; sound toggle on
 the intro. **Verified:** 154 pytest cases pass (six real-browser runs, one new: no gallery, "Watch the intro" returns to the title, and the end of the film opens the theme screen); 28 client tests pass; the intro was watched playing with sound on in a browser.
 **Not verified:** the intro's new sound mix was not listened to.
+
+## 2026-11-11 — The finale is a song the player wrote
+The author's direction: the game is about finding a last note, so the ending must be a
+song, built by the player and sung. Each scene now contributes a part (melody, harmony,
+rhythm, voice, last note) and an eight-syllable lyric line. Words live on the server with
+the rest of the authored content; notes are built on the client from the motif. The song is
+outside the blueprint's MusicPlan limits on purpose: it is a one-off performance, not a
+scene loop, and it has its own tests. The voice is synthesized in the browser because it
+is free, exact in pitch, and needs no service. Real sung vocals can be layered in later.
+
+## 2026-11-11 — 3D only as depth for the painted art
+A first song stage used clean modelled objects with physically based materials. The author
+rejected it on sight: it looked like a 3D model placed in front of a painting. The rule
+since: no modelled or relit objects. The bell, lantern, and crystal are cutouts of the
+game's own paintings, given relief from estimated depth and an ink line. The planned 3D
+crystal and lantern inside story scenes were dropped for the same reason; the story scenes
+get depth from displacement of the paintings instead.
+
+## 2026-11-11 — Anime staging for the finale
+Asked for the energy of an anime or a stylized action game. The finale uses character
+cut-in panels, speed lines, screen tone, slam-in lettering with an ink line, snap camera
+cuts per line, and a two-frame impact on the last note. Reduce flashes removes the impact
+frames; Reduce motion removes speed lines, slams, and camera cuts.
+
+## 2026-11-11 — Weather sits inside the picture
+The author found the rain and effects pasted on, overdone, and across characters' faces.
+Rain is now mostly fine far streaks, tinted to the scenes' shadow color, hidden by nearer
+scenery and by figures using the depth maps, and never drawn over a face. Ripples, note
+bursts, and the lantern glow were cut back, and the ring on every bell note was removed.
+
+### Phase 8 addendum — song, depth, and blending
+**Built:** the song (server lyrics, client builder, singing voice, player); the song stage
+from painted art with anime staging; lyrics in the journal and on the journey card; depth
+maps and depth parallax for all plates; depth-aware rain; calmer effects; two art tools.
+**Verified:** 158 pytest cases pass (six real-browser runs; the Restore run now reads the
+five lyric lines in the song dialog, skips it, and replays it from the journey card).
+36 client tests pass, eight of them building all 57 distinct songs. Looked at in a browser:
+the song stage at four points including the last note, cut-ins for the Traveler, moth, and
+Keeper, depth shift in the grove, and rain on the Echo Bridge at storm 0.75. In a sound-on
+run the master level stayed between 0.09 and 0.15 across the song with no console errors.
+**Not verified:** nobody has listened to the song. The level reading shows sound is being
+made, not that the voice is pleasant or in balance. The Restore and Quiet stages, the
+crystal and echo variants, and the phone layout of the song were not looked at.
+**Cut:** modelled 3D objects in story scenes (see above).
+**Debt:** a listening pass and a mix pass on the song; the bell cutout is enlarged three
+times from a corner of one plate and is slightly soft (a clean bell is on the art wishlist).
+

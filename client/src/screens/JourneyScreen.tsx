@@ -17,6 +17,7 @@ const MILESTONE_PLACE = ['Lantern Grove', 'Echo Bridge', 'Glass Tower'];
 export function JourneyScreen() {
   const journey = useGame((s) => s.journey)!;
   const replay = useGame((s) => s.replay);
+  const openSong = useGame((s) => s.openSong);
   const columns = journey.layers.map((l) => l.location);
 
   return (
@@ -34,6 +35,14 @@ export function JourneyScreen() {
           <span className="motif-notes">{journey.motifNotes}</span>
           <button type="button" className="mini" onClick={() => { audio.previewMotif(journey.motifId); gameEvents.emit({ type: 'motif-preview', motifId: journey.motifId }); }}>♪ Hear it once more</button>
         </div>
+
+        <section className="journey-song" aria-label="Your song">
+          <h3>{journey.song.title}</h3>
+          <ol>
+            {journey.song.lines.map((l, i) => <li key={i} className={`part-${l.part}`}><i>{l.text.replace(/-/g, '')}</i><span>{l.place}</span></li>)}
+          </ol>
+          <button type="button" className="btn btn-primary" onClick={openSong}>♪ Play your song</button>
+        </section>
 
         <h3>Three choices that shaped it</h3>
         <ol className="milestones">

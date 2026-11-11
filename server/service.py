@@ -8,6 +8,7 @@ import uuid
 from typing import Callable, Optional
 
 from .content.scenes import ENDING_LINES, KEY_CHOICE_LINES, build_journal, build_scene
+from .content.song import build_song
 from .music.presets import safe_plan
 from .story.catalog import MOTIFS, NODES
 from .story.engine import apply_choice, available_choices, initial_state
@@ -88,6 +89,7 @@ class RunService:
             generation=res["status"],
             feedback=res["feedback"] if include_feedback else None,
             journal=build_journal(state),
+            song=build_song(state),
         )
 
     # ---- runs -----------------------------------------------------------
@@ -234,4 +236,5 @@ class RunService:
             endingLine=ENDING_LINES[state.endingId], motifId=state.motifId, motifName=state.motifName,
             motifNotes=MOTIFS[state.motifId]["notes"], keyChoices=key, layers=layers,
             trust=state.trust, resonance=state.resonance,
+            song=build_song(state), state=state,
         )

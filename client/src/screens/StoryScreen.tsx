@@ -24,10 +24,17 @@ export function StoryScreen({ tall }: { tall: boolean }) {
   const setPaused = useGame((s) => s.setPaused);
   const setJournalOpen = useGame((s) => s.setJournalOpen);
   const openJourney = useGame((s) => s.openJourney);
+  const openSong = useGame((s) => s.openSong);
+  const songPending = useGame((s) => s.songPending);
+  const songOpen = useGame((s) => !!s.song);
   const [soundOpen, setSoundOpen] = useState(false);
   const [peek, setPeek] = useState(false);
   const { scene, choices, state } = view;
   const sceneKey = `${view.runId}-${state.stateVersion}`;
+
+  // The line the last choice added to the song, shown with the feedback for that choice.
+  const lastLine = view.song.lines[view.song.lines.length - 1];
+  const earnedLine = lastLine && lastLine.part !== 'melody' && !scene.isEnding ? lastLine.text.replace(/-/g, '') : null;
 
   const panelSide = tall ? 'bottom' : SCENES[scene.nodeId].panel;
 
@@ -47,7 +54,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
-      if (journalOpen) return;
+      if (journalOpen || songOpen) return;
       if (e.key === 'Escape' && soundOpen) { setSoundOpen(false); return; }
       if (e.key === 'p' || e.key === 'P' || (e.key === 'Escape' && !paused)) { setPaused(!paused); return; }
       if (paused) return;
@@ -67,10 +74,10 @@ export function StoryScreen({ tall }: { tall: boolean }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choices, pending, paused, journalOpen, soundOpen, setPaused, setJournalOpen, choose]);
+  }, [choices, pending, paused, journalOpen, songOpen, soundOpen, setPaused, setJournalOpen, choose]);
 
   return (
-    <div className={`screen story-screen panel-${panelSide} node-${scene.nodeId} mood-${state.mood} ${peek ? 'peek' : ''} ${scene.isEnding ? 'is-ending' : ''}`}>
+    <div className={`screen story-screen panel-${panelSide} node-${scene.nodeId} mood-${state.mood} ${peek ? 'peek' : ''} ${scene.isEnding ? 'is-ending' : ''} ${songPending ? 'song-pending' : ''}`}>
       <header className="top-bar">
         <div className="hud" aria-label="Progress">
           <Meter label="Trust" value={hud.trust} kind="trust" />
@@ -91,6 +98,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
             initial={{ opacity: 0, y: -18, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.6, delay: 0.5, ease: [0.2, 0.9, 0.3, 1.3] }}>
             <span aria-hidden="true">✦</span> {feedback}
+            {earnedLine && <span className="lyric-earned"><span aria-hidden="true">♪</span> A new line for your song: <i>“{earnedLine}”</i></span>}
           </motion.p>
         )}
       </AnimatePresence>
@@ -119,6 +127,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
 
           {scene.isEnding && (
             <div className="row center ending-actions">
+              <button type="button" className="btn btn-night" onClick={openSong}>♪ Hear your song again</button>
               <button type="button" className="btn btn-primary" onClick={() => void openJourney()}>View your journey card</button>
             </div>
           )}

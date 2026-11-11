@@ -75,6 +75,21 @@ class JournalEntry(BaseModel):
     text: str
 
 
+class SongLine(BaseModel):
+    """One line of the player's song: the part it adds, where it was earned, and its words."""
+    part: Literal["melody", "harmony", "rhythm", "voice", "bell"]
+    place: str
+    layer: str
+    text: str
+    note: str
+
+
+class SongView(BaseModel):
+    title: str
+    lines: list[SongLine]
+    complete: bool = False
+
+
 class RunView(BaseModel):
     runId: str
     status: Literal["active", "finished"]
@@ -87,6 +102,7 @@ class RunView(BaseModel):
     generation: Literal["ready", "pending"] = "ready"
     feedback: Optional[str] = None
     journal: list[JournalEntry] = Field(default_factory=list)
+    song: SongView
 
 
 class CreateRunRequest(BaseModel):
@@ -129,3 +145,5 @@ class JourneyView(BaseModel):
     trust: int
     resonance: int
     closing: str = "This is the song Lumen remembers."
+    song: SongView
+    state: StoryState
