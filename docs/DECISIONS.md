@@ -162,6 +162,25 @@ cost a second context and compositing for no visible gain, so it was not added.
 Inside the graded scene layer they were dimmed with the storm and nearly invisible. They now
 live in an overlay that tracks the plate but is not darkened, and sit clear of the characters.
 
+## 2026-11-11 — A stale choice can never act on the new scene
+Found by the browser test: while the outgoing story panel animates away its buttons are
+still in the page, and a fast key or click could fire a choice from the previous scene.
+The store now ignores any choice that is not in the current view, and keyboard choices
+call the store directly instead of clicking a button.
+
+## 2026-11-11 — Quality tiers by frame time, with a throttle guard
+Auto quality watches frame time: about 2.5 s over budget steps down a tier, 20 s of clean
+frames steps back up. Frames longer than 250 ms are ignored, because that is the browser
+throttling a hidden tab, not slow rendering.
+
+## 2026-11-11 — Phones get a scene frame, not a covered scene
+On tall screens the painting is fitted to the top half and the story takes the bottom half,
+so the characters stay in view instead of being cropped to a quarter of the plate.
+
+## 2026-11-11 — Browser tests use the installed Chrome
+Playwright drives `channel="chrome"` headless against the built client served by the API.
+No browser download, and the tests exercise the real WebGL scene with no page errors allowed.
+
 ---
 
 # Phase reports
@@ -285,3 +304,21 @@ measured or heard. The Quiet finale was not watched end to end.
 **Cut:** the empty-cradle prop is imported but unused (it cannot cleanly cover the painted
 crystal). The first intro cut appears only in the gallery.
 **Debt:** a full listening pass. The repository now carries 54 MB of video.
+
+## Phase 8 — Resilience
+**Built:** automatic quality tiers (high, medium, low) with manual override; pause that
+freezes the simulation; sound suspended when the tab is hidden and faded back in on return,
+with a "Resume sound" prompt if the browser refuses; a phone layout with the scene above
+the story; reduce-motion and reduce-flashes toggles on the title screen; a beat diagram of
+the arrangement for quiet mode; one-origin serving of the built client; a guard against
+stale choices; client tests (28) and browser playthrough tests (5).
+**Verified:** 153 pytest cases pass, five of them real-browser runs in headless Chrome
+covering a Restore route to the journey card and replay, a keyboard-only run through a
+locked Restore to Quiet, refresh-and-resume, a mood change that leaves scores alone, and
+the intro film muted with captions in quiet mode, pause, and journal. No page errors in any
+of them. Phone layout looked at directly at 375x812.
+**Not verified:** the automatic tier change on a genuinely slow machine (the logic is
+unit-simple but was not exercised under real load); background suspend and resume with
+sound actually playing.
+**Cut:** nothing.
+**Debt:** the phone sound drawer was only seen mid-animation in the throttled preview pane.

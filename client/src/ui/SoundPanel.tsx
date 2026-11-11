@@ -2,6 +2,7 @@ import { audio } from '../audio/engine';
 import { MOTIFS, type InstrumentId, type Mood } from '../shared/music';
 import { gameEvents } from '../state/events';
 import { useGame } from '../state/store';
+import { BeatStrip } from './BeatStrip';
 
 const MOODS: Mood[] = ['calm', 'mysterious', 'brave', 'hopeful'];
 const INSTRUMENTS: { id: InstrumentId; label: string; icon: string }[] = [
@@ -77,6 +78,7 @@ export function SoundPanel({ open, onClose }: { open: boolean; onClose: () => vo
       <div className="music-now">
         <span className="field-label">Now playing</span>
         <span className="music-label">{view.musicLabel}</span>
+        <BeatStrip plan={view.music} />
         {quiet && <span className="quiet-tag">Quiet mode: shown as light, not played</span>}
       </div>
     </aside>

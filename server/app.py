@@ -1,11 +1,13 @@
 """ECHOBOUND API. The server owns story state; the client never computes scores."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
 
 from fastapi import Cookie, Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .service import ApiError, RunService
@@ -89,6 +91,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/api/runs/{run_id}/journey", response_model=JourneyView)
     def journey(run_id: str, sid: str = Depends(session_id)) -> JourneyView:
         return service.journey(sid, run_id)
+
+    # One-origin serving: if the client has been built, serve it from here as well.
+    static = Path(settings.static_dir)
+    if (static / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=static, html=True), name="client")
 
     return app
 

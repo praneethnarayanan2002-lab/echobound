@@ -13,6 +13,8 @@ export function TitleScreen({ tall }: { tall: boolean }) {
   const canResume = !!saved;
   const off = !booted || starting;
   const [films, setFilms] = useState(false);
+  const settings = useGame((s) => s.settings);
+  const setSetting = useGame((s) => s.setSetting);
 
   return (
     <main className={`screen title-screen ${tall ? 'title-tall' : ''}`}>
@@ -45,7 +47,15 @@ export function TitleScreen({ tall }: { tall: boolean }) {
           </button>
         </div>
         <p className="title-note">{starting ? 'Tuning the bell…' : 'Headphones optional. No musical experience required.'}</p>
-        <button type="button" className="mini" onClick={() => setFilms(true)}>▶ Cinematics</button>
+        <div className="row center title-options">
+          <button type="button" className="mini" onClick={() => setFilms(true)}>▶ Cinematics</button>
+          <button type="button" className="mini" aria-pressed={settings.reducedMotion} onClick={() => setSetting('reducedMotion', !settings.reducedMotion)}>
+            Reduce motion: {settings.reducedMotion ? 'on' : 'off'}
+          </button>
+          <button type="button" className="mini" aria-pressed={settings.reduceFlashes} onClick={() => setSetting('reduceFlashes', !settings.reduceFlashes)}>
+            Reduce flashes: {settings.reduceFlashes ? 'on' : 'off'}
+          </button>
+        </div>
       </motion.div>
       {films && <Cinematics onClose={() => setFilms(false)} />}
     </main>

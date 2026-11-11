@@ -25,7 +25,7 @@ export function DebugOverlay({ initiallyOpen = false }: { initiallyOpen?: boolea
       const a = audio.debug();
       const lines = [
         `fps        ${stage.fps.toFixed(0)}  (${stage.frameMs.toFixed(1)} ms, worst ${stage.worstMs.toFixed(0)})`,
-        `particles  ${stage.ready ? stage.glow.active : 0} / ${stage.ready ? stage.glow.capacity : 0}`,
+        `particles  ${stage.ready ? stage.glow.active : 0} / ${stage.ready ? stage.glow.capacity : 0}  tier ${stage.tier}${stage.autoTier ? ' (auto)' : ''}`,
         `audio      ${a.started ? (a.paused ? 'paused' : 'running') : 'not started'}  @ ${a.position}`,
         `loops      ${a.activeLoops}  arrangements ${a.arrangements}`,
         `events     ${a.scheduledEvents} scheduled`,

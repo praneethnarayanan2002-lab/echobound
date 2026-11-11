@@ -187,7 +187,9 @@ class PlateLayer {
     }
   }
 
-  layout(W: number, H: number, px: number, py: number, time: number, still: boolean, cx = 0.5, cy = 0.5, kick = 0) {
+  layout(W: number, fullH: number, px: number, py: number, time: number, still: boolean, cx = 0.5, cy = 0.5, kick = 0, frameH = 1) {
+    // On tall screens the picture fills only the top part; the story sits below it.
+    const H = fullH * frameH;
     const tex = this.sprite.texture;
     const breathe = still ? 0 : Math.sin(time * 0.11) * 0.006;
     const scale = Math.max(W / tex.width, H / tex.height) * this.cfg.zoom * (1.05 + breathe + kick);
@@ -354,6 +356,10 @@ class Backdrop {
   /** A passing tint (the town re-coloring itself as each note lands). Eases back to neutral. */
   recolor = { r: 1, g: 1, b: 1 };
   still = false;     // reduced motion
+  /** Fraction of the screen height the picture covers. 1 on wide screens; about half on phones,
+   *  where the scene sits above the text. */
+  frameH = 1;
+  private frameNow = 1;
   /** Center of the screen area left clear by the UI, 0..1. The camera eases toward it. */
   clear = { x: 0.5, y: 0.5 };
   private clearNow = { x: 0.5, y: 0.5 };
@@ -421,7 +427,7 @@ class Backdrop {
     stage.bg.addChild(layer.box);
     stage.fx.addChildAt(layer.overlay, Math.min(2, stage.fx.children.length));
     this.retarget(instant || handled || this.outgoing.length === 0);
-    if (handled) layer.layout(stage.width, stage.height, this.pointer.x, this.pointer.y, stage.time, this.still, this.clearNow.x, this.clearNow.y, this.kick);
+    if (handled) layer.layout(stage.width, stage.height, this.pointer.x, this.pointer.y, stage.time, this.still, this.clearNow.x, this.clearNow.y, this.kick, this.frameNow);
   }
 
   setMood(mood: Mood | null) {
@@ -510,10 +516,12 @@ class Backdrop {
     this.clearNow.x += (this.clear.x - this.clearNow.x) * ck;
     this.clearNow.y += (this.clear.y - this.clearNow.y) * ck;
     const cx = this.clearNow.x, cy = this.clearNow.y;
+    this.frameNow += (this.frameH - this.frameNow) * ck;
+    const fh = this.frameNow;
     if (this.current) {
       const c = this.current;
       if (c.alpha < 1) { c.alpha = Math.min(1, c.alpha + dt / FADE_SECONDS); c.box.alpha = c.alpha; }
-      c.layout(W, H, px, py, time, this.still, cx, cy, this.kick);
+      c.layout(W, H, px, py, time, this.still, cx, cy, this.kick, fh);
       c.animateCast(time, dt, this.flags, this.still, this.sigilLocked);
       c.flicker(time, 1 + this.warmth * 0.5, this.energy);
     }
@@ -521,7 +529,7 @@ class Backdrop {
       const o = this.outgoing[i];
       // Outgoing plates stay opaque underneath until the incoming one has fully faded in.
       if (this.current && this.current.alpha >= 1) { o.destroy(); this.outgoing.splice(i, 1); continue; }
-      o.layout(W, H, px, py, time, this.still, cx, cy);
+      o.layout(W, H, px, py, time, this.still, cx, cy, 0, fh);
       o.animateCast(time, dt, this.flags, this.still, this.sigilLocked);
       o.flicker(time, 1, 0);
     }

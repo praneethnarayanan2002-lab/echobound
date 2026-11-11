@@ -332,6 +332,30 @@ class AudioEngine {
     this.master.gain.rampTo(this.muted ? 0 : this.volumes.master, 0.3);
   }
 
+  /** True while the engine has been suspended because the tab went to the background. */
+  backgrounded = false;
+
+  /** The tab was hidden: fade out and suspend, so nothing plays to an empty room. */
+  async background() {
+    if (!this.started || this.paused || this.backgrounded) return;
+    this.backgrounded = true;
+    this.master.gain.rampTo(0, 0.1);
+    await new Promise((r) => setTimeout(r, 120));
+    if (this.backgrounded) await (Tone.getContext().rawContext as AudioContext).suspend();
+  }
+
+  /** The tab is back. Resume and fade in; it never returns at full volume in one step.
+   *  Resolves false if the browser refused, in which case the player must press something. */
+  async foreground(): Promise<boolean> {
+    if (!this.started || !this.backgrounded) return true;
+    const ctx = Tone.getContext().rawContext as AudioContext;
+    try { await ctx.resume(); } catch { /* handled below */ }
+    if (ctx.state !== 'running') return false;
+    this.backgrounded = false;
+    if (!this.paused) this.master.gain.rampTo(this.muted || this.hushed ? 0 : this.volumes.master, 0.9);
+    return true;
+  }
+
   /** RMS loudness 0..1 from the master analyser; cheap, no allocation beyond Tone's buffer. */
   loudness(): number {
     if (!this.started) return 0;

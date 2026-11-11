@@ -80,6 +80,8 @@ interface GameStore {
   error: string | null;
   feedback: string | null;
   paused: boolean;
+  /** The browser would not restart sound on its own after the tab came back. */
+  needsResume: boolean;
   journalOpen: boolean;
   settings: Settings;
 
@@ -96,6 +98,7 @@ interface GameStore {
   setJournalOpen: (o: boolean) => void;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   clearError: () => void;
+  setNeedsResume: (v: boolean) => void;
 }
 
 function applyAudioSettings(s: Settings) {
@@ -120,6 +123,7 @@ export const useGame = create<GameStore>((set, get) => ({
   error: null,
   feedback: null,
   paused: false,
+  needsResume: false,
   journalOpen: false,
   settings: loadSettings(),
 
@@ -184,6 +188,8 @@ export const useGame = create<GameStore>((set, get) => ({
   choose: async (choice, at = null) => {
     const { view, pending } = get();
     if (!view || pending || choice.locked) return;
+    // A button from the scene that is still animating out must not act on the new scene.
+    if (!view.choices.some((c) => c.id === choice.id && !c.locked)) return;
     const from = view.state.currentNode;
     set({ pending: true, error: null });
     gameEvents.emit({ type: 'choice-confirmed', choice, nodeId: from, at });
@@ -274,4 +280,5 @@ export const useGame = create<GameStore>((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
+  setNeedsResume: (v) => set({ needsResume: v }),
 }));

@@ -44,6 +44,10 @@ function Game() {
   const clearError = useGame((s) => s.clearError);
   const reducedMotion = useGame((s) => s.settings.reducedMotion);
   const reduceFlashes = useGame((s) => s.settings.reduceFlashes);
+  const quality = useGame((s) => s.settings.quality);
+  const paused = useGame((s) => s.paused);
+  const needsResume = useGame((s) => s.needsResume);
+  const setNeedsResume = useGame((s) => s.setNeedsResume);
   const host = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const tall = useTall();
@@ -72,8 +76,24 @@ function Game() {
     // Reduced motion: static camera, no shake or time-slow, and only a sprinkle of particles.
     backdrop.still = reducedMotion;
     stage.calm = reducedMotion;
-    stage.density = reducedMotion ? 0.3 : 1;
-  }, [reducedMotion]);
+    stage.minimal = reducedMotion;
+    // Effects quality: a fixed tier, or 'auto', which starts high and steps down if frames run long.
+    stage.autoTier = quality === 'auto';
+    stage.setTier(quality === 'auto' ? stage.tier : quality);
+  }, [reducedMotion, quality, ready]);
+  // Pause holds the world still.
+  useEffect(() => { stage.frozen = paused; }, [paused]);
+  // On phones the scene sits above the text instead of behind it.
+  useEffect(() => { backdrop.frameH = tall && screen === 'story' ? 0.5 : 1; }, [tall, screen]);
+  // Leaving the tab suspends sound. Coming back resumes it with a fade, or asks if the browser will not.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) void audio.background();
+      else void audio.foreground().then((ok) => setNeedsResume(!ok));
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [setNeedsResume]);
   useEffect(() => {
     debugExtras['scene'] = () => {
       const v = useGame.getState().view;
@@ -83,7 +103,7 @@ function Game() {
   }, []);
 
   return (
-    <div ref={root} className={`game-root scene-${sceneId} ${reducedMotion ? 'reduced-motion' : ''}`}>
+    <div ref={root} className={`game-root scene-${sceneId} ${reducedMotion ? 'reduced-motion' : ''} ${tall && screen === 'story' ? 'tall-story' : ''}`}>
       <div ref={host} className="vfx-host" />
       <Foreground kind={SCENES[sceneId].foreground} sceneKey={sceneId} />
       <div className="scene-vignette" aria-hidden="true" />
@@ -95,6 +115,12 @@ function Game() {
         {screen === 'journey' && <JourneyScreen />}
       </div>
       <Montage />
+      {needsResume && (
+        <div className="toast" role="status">
+          <span>Sound is paused.</span>
+          <button type="button" className="mini" onClick={() => void audio.foreground().then((ok) => setNeedsResume(!ok))}>Resume sound</button>
+        </div>
+      )}
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>

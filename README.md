@@ -46,17 +46,55 @@ npm run dev
 
 Open http://localhost:5173. The client proxies `/api` to the API on port 8000.
 
+## Run from one origin
+
+Build the client and the API serves it too, so the whole game runs from a single address:
+
+```bash
+cd client && npm run build && cd ..
+```
+
+```bash
+uvicorn server.main:app --port 8000
+```
+
+Then open http://localhost:8000.
+
 ## Test
 
 ```bash
 source .venv/bin/activate
-pytest
+pytest                      # story rules, music validator, content, API
 ```
 
 ```bash
 cd client
-npm run build     # type-check + production build
+npm test                    # client validator against the server's prepared plans
+npm run build               # type-check + production build
 ```
+
+Browser playthroughs run as part of `pytest` once the client is built and Playwright is
+installed. They drive the Chrome already on the machine, in the background:
+
+```bash
+pip install -r tests/requirements-browser.txt
+```
+
+## Accessibility and comfort
+
+- **Quiet mode** is a full way to play. No audio is ever created; a silent clock drives the
+  same visuals, and the sound panel shows the arrangement as a beat diagram.
+- **Reduce motion** (title screen, pause menu, or the system setting): a still camera, no
+  shake or time-slow, a crossfade instead of the paper fold, no film montages, and far
+  fewer particles.
+- **Reduce flashes**: lightning becomes a slow glow. Even with it off, strikes are spaced so
+  no second holds more than three flashes, and the screen never goes fully white.
+- **Keyboard**: `1`-`3` choose, `S` sound, `J` journal, `V` view the scene, `P` or `Esc` pause.
+- **Effects quality**: Auto starts high and steps down if frames run long. High, Medium, and
+  Low can be set by hand in the pause menu.
+- **Phones**: the scene sits above the story and sound controls open as a drawer.
+- Leaving the tab suspends sound; coming back fades it in, or asks first if the browser
+  will not resume on its own.
 
 ## Layout
 

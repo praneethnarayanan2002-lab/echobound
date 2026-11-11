@@ -35,6 +35,18 @@ class VfxStage {
   calm = false;
   /** True when the dev-only `?keepalive` loop is driving a hidden tab. */
   keepAlive = false;
+  /** Pause: the simulation holds still while rendering continues. */
+  frozen = false;
+  /** The active effects tier. 'auto' in settings lets the stage move between them by frame time. */
+  tier: 'high' | 'medium' | 'low' = 'high';
+  /** Whether the tier may change on its own. */
+  autoTier = true;
+  /** Reduced motion asks for minimal particles regardless of tier. */
+  minimal = false;
+  /** Called when the tier changes, so other systems (shaders, aurora) can follow. */
+  onTier: ((tier: 'high' | 'medium' | 'low') => void) | null = null;
+  private slowFor = 0;
+  private fastFor = 0;
   bloom!: AdvancedBloomFilter;
 
   time = 0;
@@ -126,6 +138,24 @@ class VfxStage {
     window.setTimeout(() => { this.timeScale = 1; }, ms);
   }
 
+  /** Apply an effects tier: fewer particles, then no distortion, then no bloom or shaders. */
+  setTier(tier: 'high' | 'medium' | 'low') {
+    this.tier = tier;
+    this.density = (tier === 'high' ? 1 : tier === 'medium' ? 0.6 : 0.3) * (this.minimal ? 0.4 : 1);
+    if (this.ready) this.setBloom(tier !== 'low');
+    this.onTier?.(tier);
+  }
+
+  /** Watch frame time and step the tier down when the frame budget is missed for a while. */
+  private watchBudget(ms: number) {
+    // Frames longer than a quarter second are the browser throttling a hidden tab, not slow rendering.
+    if (!this.autoTier || this.keepAlive || ms > 250) return;
+    if (ms > 23) { this.slowFor += ms; this.fastFor = 0; } else if (ms < 17.5) { this.fastFor += ms; this.slowFor = Math.max(0, this.slowFor - ms * 0.5); }
+    if (this.slowFor > 2500 && this.tier !== 'low') { this.setTier(this.tier === 'high' ? 'medium' : 'low'); this.slowFor = 0; }
+    // Climb back only after a long steady stretch, so the tier does not flap.
+    if (this.fastFor > 20000 && this.tier !== 'high') { this.setTier(this.tier === 'low' ? 'medium' : 'high'); this.fastFor = 0; }
+  }
+
   setBloom(enabled: boolean) {
     this.fx.filters = enabled ? [this.bloom] : [];
   }
@@ -138,8 +168,10 @@ class VfxStage {
     if (this.worstAcc >= 2000) { this.worstMs = this.worstCur; this.worstCur = 0; this.worstAcc = 0; }
     if (this.fpsAcc >= 500) { this.fps = (this.fpsFrames * 1000) / this.fpsAcc; this.fpsAcc = 0; this.fpsFrames = 0; }
 
+    this.watchBudget(elapsedMs);
     // Hit-pause: a few frames of stillness on a big moment. Rendering continues.
-    if (this.freeze > 0) { this.freeze -= ms; }
+    if (this.frozen) { /* paused: hold everything */ }
+    else if (this.freeze > 0) { this.freeze -= ms; }
     else this.acc += (ms / 1000) * this.timeScale;
     if (this.app) {
       if (this.shakeAmp > 0.2 && !this.calm) {

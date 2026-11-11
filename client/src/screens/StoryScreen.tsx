@@ -36,7 +36,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
   // Tell the camera which part of the screen the UI leaves clear, so the subject stays in view.
   useEffect(() => {
     if (peek) backdrop.clear = { x: 0.5, y: 0.5 };
-    else if (tall) backdrop.clear = { x: 0.5, y: 0.3 };
+    else if (tall) backdrop.clear = { x: 0.5, y: 0.5 };
     else if (panelSide === 'left') backdrop.clear = { x: 0.5 + Math.min(0.24, 310 / window.innerWidth), y: 0.5 };
     else backdrop.clear = { x: 0.5, y: 0.36 };
     return () => { backdrop.clear = { x: 0.5, y: 0.5 }; };
@@ -58,14 +58,16 @@ export function StoryScreen({ tall }: { tall: boolean }) {
       const n = Number(e.key);
       if (n >= 1 && n <= choices.length && !pending) {
         setPeek(false);
+        // Act on the choice itself, not on a button that may still be animating in or out.
         const el = document.querySelector<HTMLButtonElement>(`[data-choice="${choices[n - 1].id}"]`);
         el?.focus();
-        el?.click();
+        const r = el?.getBoundingClientRect();
+        void choose(choices[n - 1], r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choices, pending, paused, journalOpen, soundOpen, setPaused, setJournalOpen]);
+  }, [choices, pending, paused, journalOpen, soundOpen, setPaused, setJournalOpen, choose]);
 
   return (
     <div className={`screen story-screen panel-${panelSide} node-${scene.nodeId} mood-${state.mood} ${peek ? 'peek' : ''} ${scene.isEnding ? 'is-ending' : ''}`}>
