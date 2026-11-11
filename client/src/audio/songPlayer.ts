@@ -3,7 +3,9 @@ import { audio } from './engine';
 import { createVoice, type Voice } from './instruments';
 import { sfx } from './sfx';
 import { songBeat, songDuration, songSeconds, type Song, type SongInstrument } from './song';
-import { CHOIR_VOICE, KEEPER_VOICE, LEAD_VOICE, SingingVoice } from './voice';
+import { hasAsset } from '../assets';
+import { vocalUrl } from './vocals';
+import { CHOIR_VOICE, KEEPER_VOICE, LEAD_VOICE, MOTHER_VOICE, SingingVoice } from './voice';
 
 /**
  * Plays one song from start to finish, once. With sound on, every note is scheduled on the
@@ -21,7 +23,10 @@ export class SongPlayer {
   private fader: Tone.Gain | null = null;
   private reverb: Tone.Reverb | null = null;
   private voices: Partial<Record<'bell' | 'pad' | 'pulse', Voice>> = {};
-  private singers: Partial<Record<'lead' | 'second' | 'choir', SingingVoice>> = {};
+  private singers: Partial<Record<'lead' | 'second' | 'choir' | 'mother', SingingVoice>> = {};
+  /** Recorded vocal clips, one per line that has one. */
+  private clips: Tone.Player[] = [];
+  private clipGains: Tone.Gain[] = [];
   private instGains: Tone.Gain[] = [];
   private voiceMeter: Tone.Meter | null = null;
   private bandMeter: Tone.Meter | null = null;
@@ -62,11 +67,44 @@ export class SongPlayer {
     if (used.has('second')) this.singers.second = new SingingVoice(KEEPER_VOICE, hall);
     if (used.has('choir')) this.singers.choir = new SingingVoice(CHOIR_VOICE, hall, 4);
 
+    // Lines that have a recorded clip are sung by it. Clips are loaded before anything is scheduled.
+    const recorded = this.song.lines.map((l) => (l.vocal ? l : null));
+    const motherClip = recorded.some(Boolean) && this.song.motherBeat !== null && hasAsset('vocals', 'mother-last-note');
+    if (used.has('mother') && !motherClip) this.singers.mother = new SingingVoice(MOTHER_VOICE, hall);
+    const players = recorded.map((l) => {
+      if (!l?.vocal) return null;
+      const gain = new Tone.Gain(l.vocal.gain * 0.9).connect(hall);
+      const player = new Tone.Player(vocalUrl(l.vocalId)).connect(gain);
+      this.clips.push(player);
+      this.clipGains.push(gain);
+      return player;
+    });
+    let mother: Tone.Player | null = null;
+    if (motherClip) {
+      const gain = new Tone.Gain(0.55).connect(hall);
+      mother = new Tone.Player(vocalUrl('mother-last-note')).connect(gain);
+      // Her held note is moved onto the song's home note (or, for a new song, the note above it).
+      mother.playbackRate = Math.pow(2, (this.song.ending === 'remix' ? 2 : -5) / 12);
+      this.clips.push(mother);
+      this.clipGains.push(gain);
+    }
+    if (this.clips.length) {
+      try { await Tone.loaded(); } catch { /* a clip failed to load: its line falls back to the built-in voice */ }
+      if (this.stopped) return;
+    }
+
     const t0 = Tone.now() + 0.5;
     this.startAt = t0;
     fader.gain.setValueAtTime(0, Tone.now());
     fader.gain.linearRampToValueAtTime(1, t0);
+    players.forEach((player, li) => {
+      if (player?.loaded) player.start(t0 + songSeconds(this.song, this.song.lines[li].startBeat));
+    });
+    if (mother?.loaded && this.song.motherBeat !== null) mother.start(t0 + songSeconds(this.song, this.song.motherBeat));
     for (const n of this.song.notes) {
+      // The sung tune of a line is left to its recording when it has one.
+      if (n.tune && n.line !== undefined && players[n.line]?.loaded) continue;
+      if (n.inst === 'mother' && mother?.loaded) continue;
       const at = t0 + songSeconds(this.song, n.beat);
       const seconds = songSeconds(this.song, n.beat + n.dur) - songSeconds(this.song, n.beat);
       this.play(n.inst, n.midi, n.vowel ?? 'a', at, seconds, n.vel);
@@ -123,6 +161,8 @@ export class SongPlayer {
     const release = () => {
       for (const v of Object.values(this.voices)) v?.dispose();
       for (const s of Object.values(this.singers)) s?.dispose();
+      for (const c of this.clips) { c.stop(); c.dispose(); }
+      for (const g of this.clipGains) g.dispose();
       for (const g of this.instGains) g.dispose();
       this.reverb?.dispose();
       this.voiceMeter?.dispose();

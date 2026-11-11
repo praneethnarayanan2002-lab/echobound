@@ -37,6 +37,7 @@ export interface VoiceShape {
 // need far more gain than an instrument to sit in front of the band.
 export const LEAD_VOICE: VoiceShape = { throat: 1.0, detuneCents: 6, vibratoHz: 5.2, vibratoCents: 16, attack: 0.045, release: 0.22, width: 1, volumeDb: -1 };
 export const KEEPER_VOICE: VoiceShape = { throat: 0.82, detuneCents: 5, vibratoHz: 4.6, vibratoCents: 11, attack: 0.07, release: 0.28, width: 0, volumeDb: -3 };
+export const MOTHER_VOICE: VoiceShape = { throat: 0.93, detuneCents: 5, vibratoHz: 4.8, vibratoCents: 13, attack: 0.09, release: 0.4, width: 0, volumeDb: -4 };
 export const CHOIR_VOICE: VoiceShape = { throat: 1.08, detuneCents: 13, vibratoHz: 4.9, vibratoCents: 9, attack: 0.3, release: 0.9, width: 2, volumeDb: -11 };
 
 /** One monophonic singer. */

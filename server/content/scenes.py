@@ -9,6 +9,7 @@ from __future__ import annotations
 from ..story.catalog import MOTIFS, NODES
 from ..story.engine import fact_ids
 from ..story.models import JournalEntry, SceneView, StoryState
+from .beats import build_beats
 
 
 def _join(*parts: str) -> str:
@@ -216,6 +217,7 @@ def build_scene(state: StoryState) -> SceneView:
         source="preset",
         mentionedFactIds=fact_ids(state),
         isEnding=node.is_ending,
+        beats=build_beats(state),
     )
 
 

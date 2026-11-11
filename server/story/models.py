@@ -57,6 +57,46 @@ class ChoiceView(BaseModel):
     requirement: Optional[str] = None
 
 
+class TalkLine(BaseModel):
+    """One spoken line. `speaker` picks the portrait; `mood` picks its expression."""
+    speaker: str
+    name: str
+    mood: str = "neutral"
+    text: str
+
+
+class TalkReply(BaseModel):
+    label: str
+    response: TalkLine
+
+
+class Talk(BaseModel):
+    lines: list[TalkLine]
+    replies: list[TalkReply] = Field(default_factory=list)
+    closing: list[TalkLine] = Field(default_factory=list)
+
+
+class Memory(BaseModel):
+    place: str
+    lines: list[str]
+
+
+class Stair(BaseModel):
+    """The low point before the bell: the tune is taken, and comes back."""
+    fall: list[str]
+    helpers: list[TalkLine] = Field(default_factory=list)
+    rise: str
+    stand: str
+
+
+class SceneBeats(BaseModel):
+    arrive: str
+    talk: Optional[Talk] = None
+    memory: Optional[Memory] = None
+    stair: Optional[Stair] = None
+    after: Optional[str] = None
+
+
 class SceneView(BaseModel):
     nodeId: NodeId
     title: str
@@ -67,6 +107,7 @@ class SceneView(BaseModel):
     source: Literal["preset", "ai"] = "preset"
     mentionedFactIds: list[str] = Field(default_factory=list)
     isEnding: bool = False
+    beats: Optional[SceneBeats] = None
 
 
 class JournalEntry(BaseModel):

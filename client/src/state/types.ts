@@ -43,6 +43,13 @@ export interface ChoiceView {
   requirement: string | null;
 }
 
+export interface TalkLine { speaker: string; name: string; mood: string; text: string }
+export interface TalkReply { label: string; response: TalkLine }
+export interface Talk { lines: TalkLine[]; replies: TalkReply[]; closing: TalkLine[] }
+export interface Memory { place: string; lines: string[] }
+export interface Stair { fall: string[]; helpers: TalkLine[]; rise: string; stand: string }
+export interface SceneBeats { arrive: string; talk: Talk | null; memory: Memory | null; stair: Stair | null; after: string | null }
+
 export interface SceneView {
   nodeId: NodeId;
   title: string;
@@ -52,6 +59,8 @@ export interface SceneView {
   totalScenes: number;
   source: 'preset' | 'ai';
   isEnding: boolean;
+  /** The beats around the choice. Absent on scenes saved before they existed. */
+  beats?: SceneBeats | null;
 }
 
 export interface JournalEntry { nodeId: NodeId; title: string; text: string }

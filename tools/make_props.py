@@ -6,12 +6,17 @@ Run from the echobound/ folder with the venv's Python:
 Uses the same depth model as tools/make_depth.py (see that file for the download). An object
 is separated from its background by depth: the bell and the lantern both hang in open air.
 
+The great bell is taken from the art pack's own `props/bell.webp` when it is there (with
+`props/bell-ringing.webp` as its lit state); otherwise it is lifted from a plate like the lantern.
+
 Writes, for each object:
   client/public/art/<name>.webp         the painting, cut out (the bell comes with its beam, chain, and clapper)
   client/public/art/<name>-depth.webp   its relief, white = near, so it can be shown as a solid thing
 """
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "client" / "public" / "art"
+PACK = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "Echobound_Art"
 MODEL = ROOT / "tools" / ".cache" / "depth-anything-v2-small.onnx"
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
@@ -72,15 +78,61 @@ def cut_out(session: ort.InferenceSession, name: str) -> tuple[Image.Image, Imag
     return out.crop(bbox), relief_img.crop(bbox).resize((256, round(256 * (bbox[3] - bbox[1]) / (bbox[2] - bbox[0]))), Image.BICUBIC)
 
 
+def painted_bell(session: ort.InferenceSession) -> bool:
+    """Use the pack's own bell painting: trim it, estimate its relief, and find where it hangs from."""
+    src = PACK / "props" / "bell.webp"
+    if not src.exists():
+        return False
+    bell = Image.open(src).convert("RGBA")
+    box = bell.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+    bell = bell.crop(box)
+    scale = 1150 / bell.height
+    size = (round(bell.width * scale), 1150)
+    bell = bell.resize(size, Image.LANCZOS)
+    bell.save(ART / "prop_bell.webp", "WEBP", quality=92)
+    lit = PACK / "props" / "bell-ringing.webp"
+    if lit.exists():
+        Image.open(lit).convert("RGBA").crop(box).resize(size, Image.LANCZOS).save(ART / "prop_bell_ringing.webp", "WEBP", quality=92)
+
+    # Depth is estimated with the bell on a plain middle grey, then kept only inside its outline.
+    flat = Image.new("RGB", size, (96, 92, 110))
+    flat.paste(bell, (0, 0), bell)
+    depth = depth_of(session, flat)
+    solid = bell.getchannel("A").point(lambda v: 255 if v > 96 else 0)
+    inside = np.asarray(solid) > 0
+    lo, hi = np.percentile(depth[inside], 2), np.percentile(depth[inside], 98)
+    relief = np.clip(np.where(inside, (depth - lo) / max(1e-6, hi - lo), 0.0), 0, 1)
+    relief_img = Image.fromarray((relief * 255).astype(np.uint8), "L")
+    grown = relief_img
+    for _ in range(8):
+        grown = grown.filter(ImageFilter.MaxFilter(15))
+    relief_img = Image.composite(relief_img, grown, solid).filter(ImageFilter.GaussianBlur(4))
+    relief_img.resize((256, round(256 * size[1] / size[0])), Image.BICUBIC).save(ART / "prop_bell-depth.webp", "WEBP", quality=90)
+
+    # The bell swings from the narrowest point between the beam and its crown.
+    widths = inside.sum(axis=1).astype(np.float32)
+    top = int(np.argmax(widths[: size[1] // 3]))                       # the beam is the widest thing up top
+    neck = top + int(np.argmin(widths[top: size[1] // 2]))
+    info = {"aspect": round(size[0] / size[1], 4), "split": round(neck / size[1], 3), "ringing": lit.exists()}
+    (ROOT / "client" / "src" / "three" / "bell.generated.json").write_text(json.dumps(info) + "\n")
+    print(f"prop_bell     {size} from the art pack, hangs at {info['split']}")
+    return True
+
+
 def main() -> None:
     if not MODEL.exists():
         raise SystemExit(f"Depth model missing: {MODEL}\nSee tools/make_depth.py for the download command.")
     session = ort.InferenceSession(str(MODEL), providers=["CPUExecutionProvider"])
+    own_bell = painted_bell(session)
     for name in PROPS:
+        if name == "prop_bell" and own_bell:
+            continue
         img, relief = cut_out(session, name)
         img.save(ART / f"{name}.webp", "WEBP", quality=92)
         relief.save(ART / f"{name}-depth.webp", "WEBP", quality=90)
         print(f"{name:13s} {img.size}  {(ART / (name + '.webp')).stat().st_size // 1024} KB")
+        if name == "prop_bell":
+            (ROOT / "client" / "src" / "three" / "bell.generated.json").write_text(json.dumps({"aspect": round(img.width / img.height, 4), "split": 0.3, "ringing": False}) + "\n")
 
 
 if __name__ == "__main__":

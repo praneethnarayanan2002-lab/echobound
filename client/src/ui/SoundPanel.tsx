@@ -1,3 +1,4 @@
+import { hasRecordedVocals } from '../audio/vocals';
 import { audio } from '../audio/engine';
 import { MOTIFS, type InstrumentId, type Mood } from '../shared/music';
 import { gameEvents } from '../state/events';
@@ -69,6 +70,14 @@ export function SoundPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ♪ Replay motif
         </button>
       </div>
+      {hasRecordedVocals() && (
+        <div className="row">
+          <button type="button" className="mini" aria-pressed={settings.songVoice === 'recorded'} disabled={quiet}
+            onClick={() => setSetting('songVoice', settings.songVoice === 'recorded' ? 'synth' : 'recorded')}>
+            Song voice: {settings.songVoice === 'recorded' ? 'recorded singer' : 'built-in singer'}
+          </button>
+        </div>
+      )}
 
       <div className="motif-card">
         <div className="motif-name">{state.motifName}</div>

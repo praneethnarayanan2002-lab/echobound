@@ -88,7 +88,7 @@ class StormDirector {
     clouds.part = 0;
     rain.mode = this.cfg.rain;
     rain.palette = null;
-    rain.tint = 0xcfe6ff;
+    rain.tint = 0xb4c2f2;
     this.nextStrike = this.strikeGap() * rand(0.35, 0.8);
     for (const id2 of this.pending) window.clearTimeout(id2);
     this.pending = [];
@@ -194,6 +194,9 @@ class StormDirector {
     // Capped well below full white: the relight brightens, it never blanks the screen.
     backdrop.flash = Math.min(0.75, this.glow * 0.72 + this.softGlow);
     backdrop.stormDim = Math.min(1, I * 0.62 + (lit > 0 ? 0 : this.shadow));
+    backdrop.stormAmount = I;
+    // Where the storm is painted into the scene, the loose cloud layer steps back.
+    clouds.thin = backdrop.current?.hasStormPlate ? 0.3 : 1;
 
     // Wet surfaces: ripples and glistening highlights where the rain lands.
     if (cfg.wet.length && amount > 0.01) {

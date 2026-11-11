@@ -76,12 +76,30 @@ def page(browser, base_url):
     context.close()
 
 
-def start(page, motif="Night Window"):
+def to_choice(page, title: str):
+    """Get past whatever comes before a place's choice: the line being sung, the stair, the beats."""
+    deadline = time.time() + 40
+    while time.time() < deadline:
+        if page.locator(".ceremony").count():
+            page.keyboard.press("Escape")
+        elif page.locator(".stair .beat-skip").count():
+            page.locator(".stair .beat-skip").click(timeout=2000)
+        elif page.get_by_role("button", name="Skip to the choice").count():
+            page.get_by_role("button", name="Skip to the choice").click(timeout=2000)
+        elif page.get_by_role("heading", name=title).count() and page.locator(".choices").count() and not page.locator(".stair").count():
+            return
+        page.wait_for_timeout(150)
+    raise AssertionError(f"never reached the choice at {title}")
+
+
+def start(page, motif="Night Window", skip_beats=True):
     page.get_by_role("button", name="Begin in quiet mode").click()
     page.get_by_role("button", name="Skip intro").click()
     page.get_by_role("radio", name=motif).click()
     page.get_by_role("button", name="Begin", exact=True).click()
     page.get_by_role("heading", name=TITLES[0]).wait_for()
+    if skip_beats:
+        to_choice(page, TITLES[0])
 
 
 def skip_song(page):
@@ -92,7 +110,10 @@ def skip_song(page):
 
 def choose(page, label: str, then: str):
     page.get_by_role("button", name=label).click()
-    page.get_by_role("heading", name=then).wait_for(timeout=15000)
+    if then in TITLES:
+        to_choice(page, then)
+    else:
+        page.get_by_role("heading", name=then).wait_for(timeout=20000)
 
 
 def test_restore_route_to_the_journey_card(page):
@@ -139,7 +160,7 @@ def test_locked_restore_explains_itself_and_keyboard_finishes_quiet(page):
     start(page, motif="River Letter")
     for i, key in enumerate(["1", "1", "2", "1"]):       # accept, rescue moth, answer echo, ask keeper
         page.keyboard.press(key)
-        page.get_by_role("heading", name=TITLES[i + 1]).wait_for(timeout=15000)
+        to_choice(page, TITLES[i + 1])
     restore = page.locator('[data-choice="restore"]')
     assert "choice-locked" in restore.get_attribute("class")
     assert "needs 2 more resonance" in restore.inner_text()
@@ -198,6 +219,7 @@ def test_pause_journal_and_the_intro_film(browser, base_url):
     page.keyboard.press("p")
     page.get_by_role("dialog", name="Paused").wait_for()
     page.get_by_role("button", name="Resume").click()
+    to_choice(page, TITLES[0])
     page.keyboard.press("j")
     page.get_by_role("dialog", name="Journal").wait_for()
     page.keyboard.press("Escape")
@@ -228,3 +250,62 @@ def test_the_intro_is_the_only_film_and_leads_into_the_game(browser, base_url):
     assert page.locator("video.intro-video").count() == 0
     assert errors == []
     context.close()
+
+
+def test_a_place_is_entered_in_beats_and_the_stair_comes_before_the_bell(page):
+    start(page, skip_beats=False)
+    # Arriving: one line over the painting, and no choice yet.
+    page.get_by_role("button", name="The last train leaves without a whistle").wait_for()
+    assert page.locator(".choices").count() == 0
+    page.keyboard.press("Enter")
+    # Meeting: the conductor speaks, the player answers, and the answer is heard.
+    talk = page.get_by_role("group", name="Conversation")
+    talk.wait_for()
+    assert "The Conductor" in talk.inner_text()
+    for _ in range(3):
+        page.keyboard.press("Enter")
+    page.get_by_role("button", name="I don't remember.").click()
+    page.locator('.dialogue-text[aria-label*="I don\'t suppose you would"]').wait_for()
+    page.keyboard.press("Enter")
+    page.locator('.dialogue-text[aria-label*="four notes left"]').wait_for()
+    page.keyboard.press("Enter")
+    # Remembering: the platform in daylight.
+    memory = page.get_by_role("group", name="A memory")
+    memory.wait_for()
+    page.keyboard.press("Enter")
+    assert "A small hand inside a larger one" in memory.inner_text()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    # And only then, the choice.
+    page.locator(".choices").wait_for(timeout=10000)
+    choose(page, "Accept the conductor's request", TITLES[1])
+
+    # A choice that adds to the song is marked with its line.
+    page.get_by_role("button", name="Rescue the moth").click()
+    line = page.get_by_role("status", name="A new line for your song: I stopped to free the smallest wings")
+    line.wait_for(timeout=15000)
+    assert "harmony joins your song" in line.inner_text().lower()
+    to_choice(page, TITLES[2])
+    choose(page, "Listen and answer its echo", TITLES[3])
+
+    # On the way to the bell the tune is lost, and those who were helped bring it back.
+    page.get_by_role("button", name="Borrow the resonance crystal").click()
+    stair = page.get_by_role("group", name="On the stair")
+    stair.wait_for(timeout=20000)
+    seen = set()
+    deadline = time.time() + 30
+    while time.time() < deadline and stair.count():
+        if page.locator(".ceremony").count():
+            page.keyboard.press("Escape")
+        words = page.locator(".stair-words p")
+        if words.count():
+            seen.add(words.inner_text())
+            page.keyboard.press("Enter")
+        page.wait_for_timeout(120)
+    said = " ".join(seen)
+    assert "The lantern goes dark." in said
+    assert "The moth." in said and "a child's voice" in said        # the moth was freed, the echo was answered
+    assert "The keeper says nothing" not in said                     # the keeper was not asked along
+    assert "The lantern catches. You stand up." in said
+    to_choice(page, TITLES[4])
+    assert page.errors == []

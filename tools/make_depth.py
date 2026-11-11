@@ -21,7 +21,7 @@ from PIL import Image, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "client" / "public" / "art"
 MODEL = ROOT / "tools" / ".cache" / "depth-anything-v2-small.onnx"
-PLATES = ["cover", "station", "grove", "bridge", "tower", "bell", "restore", "remix", "quiet"]
+PLATES = ["cover", "station", "grove", "bridge", "tower", "bell", "restore", "remix", "quiet", "scene-town-lit"]
 # Model input: both sides a multiple of 14, close to 16:9.
 IN_W, IN_H = 742, 420
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)

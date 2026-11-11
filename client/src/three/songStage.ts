@@ -3,7 +3,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { hasAsset } from '../assets';
 import { PART_COLORS, type PartId, type Song } from '../audio/song';
+import { circleArt, circleDataUrl } from '../ui/circleArt';
+import bellShape from './bell.generated.json';
 import { disposeTree, glowTexture, loadImage, paintedSprite, reliefPiece, sampleGrid, type PaintedSprite, type ReliefPiece } from './models';
 
 /**
@@ -20,10 +23,14 @@ const ENDING_LIGHT = { restore: 0xffc266, remix: 0x5df0b0, quiet: 0xcdbcff } as 
 /** Where the camera stands for the opening and then for each of the five lines. Radians around the bell, and height. */
 const SHOTS: [number, number, number][] = [[-0.32, -1.5, 0.05], [-0.2, -0.8, -0.04], [0.2, -0.3, 0.045], [-0.1, 0.5, -0.05], [0.32, 0.1, 0.04], [0, 0.7, 0]];
 /** The bell painting: size on stage, how far it stands out, and where the chain meets the beam. */
-const BELL = { height: 4.7, aspect: 630 / 1140, relief: 0.95, split: 0.3, top: 2.6 };
+const BELL = { height: 4.9, aspect: bellShape.aspect, relief: 0.95, split: bellShape.split, top: 2.75 };
+/** The tower of circles: each part's height around the bell and its radius. The great seal lies on the floor. */
+const CIRCLES: Record<PartId, { y: number; r: number }> = { melody: { y: -1.9, r: 3.3 }, harmony: { y: -0.7, r: 2.9 }, rhythm: { y: 0.5, r: 2.6 }, voice: { y: 1.7, r: 2.3 }, bell: { y: -2.75, r: 5.4 } };
+const GOLD = new THREE.Color(0xffd98a);
 const ease = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
+interface Seal { part: PartId; group: THREE.Group; rings: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[]; shown: number; color: THREE.Color }
 interface Ribbon { part: PartId; curve: THREE.CatmullRomCurve3; tube: THREE.Mesh<THREE.TubeGeometry, THREE.MeshBasicMaterial>; notes: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; offsets: Float32Array; indexCount: number; pulse: number }
 
 export interface SongStageOptions { plateUrl: string; depthUrl: string; quality: 'high' | 'medium' | 'low'; still: boolean }
@@ -41,6 +48,12 @@ export class SongStage {
   private moth: PaintedSprite | null = null;
   private orbs: THREE.Points | null = null;
   private ribbons: Ribbon[] = [];
+  private seals: Seal[] = [];
+  /** The bell lit from inside, faded in over the plain bell when the last note lands. */
+  private ringing: THREE.MeshBasicMaterial[] = [];
+  /** The whole town with its windows lit, shown behind everything once the song is home. */
+  private townLit: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  private stormLevel = 0;
   private backdrop: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   /** The painting turns most of the way with the camera, so it always fills the view but still shifts in depth. */
   private backdropPivot = new THREE.Group();
@@ -108,6 +121,7 @@ export class SongStage {
     }
 
     this.buildRibbons();
+    this.buildSeals();
 
     // Slow motes of light through the whole space.
     const n = opts.quality === 'low' ? 120 : 320;
@@ -166,6 +180,21 @@ export class SongStage {
     this.yoke.group.position.set(0, BELL.top, -BELL.relief * 0.55);
     this.bell.group.position.set(0, BELL.top - BELL.height * BELL.split, -BELL.relief * 0.55);
     this.scene.add(this.yoke.group, this.bell.group);
+    if (bellShape.ringing) {
+      const lit = await loadImage('/art/prop_bell_ringing.webp');
+      if (this.disposed || !lit) return;
+      const litTex = new THREE.Texture(lit);
+      litTex.colorSpace = THREE.SRGBColorSpace;
+      litTex.needsUpdate = true;
+      for (const piece of [this.yoke, this.bell]) {
+        const paint = piece.group.children[1] as THREE.Mesh<THREE.BufferGeometry>;
+        const mat = new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(paint.geometry, mat);
+        mesh.position.z = 0.012;
+        piece.group.add(mesh);
+        this.ringing.push(mat);
+      }
+    }
   }
 
   /** The ending's painting, behind the bell: a little soft, and pushed into relief by its depth map. */
@@ -193,6 +222,24 @@ export class SongStage {
     this.backdrop.position.set(0, 1.2, -17);
     this.backdropPivot.add(this.backdrop);
     this.fitBackdrop();
+    if (hasAsset('scenes', 'town-lit')) {
+      const [town, townDepth] = await Promise.all([loadImage('/art/scene-town-lit.webp'), loadImage('/art/scene-town-lit-depth.webp')]);
+      if (this.disposed || !town) return;
+      const tex = new THREE.Texture(town);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      const tg = new THREE.PlaneGeometry(W, H, SX, SY);
+      if (townDepth) {
+        const grid = sampleGrid(townDepth, SX + 1, SY + 1);
+        const tp = tg.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < tp.count; i++) tp.setZ(i, grid[i] * 5.5);
+        tp.needsUpdate = true;
+      }
+      this.townLit = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+      this.townLit.position.set(0, 1.2, -16.9);
+      this.townLit.scale.copy(this.backdrop.scale);
+      this.backdropPivot.add(this.townLit);
+    }
   }
 
   private buildRibbons() {
@@ -222,6 +269,35 @@ export class SongStage {
     });
   }
 
+  /** The circles of the song: one per part, lying flat around the bell, each ring turning its own way. */
+  private buildSeals() {
+    const loader = new THREE.TextureLoader();
+    for (const part of PARTS) {
+      if (!this.song.lines.some((l) => l.part === part)) continue;
+      const { y, r } = CIRCLES[part];
+      const art = circleArt(part);
+      const group = new THREE.Group();
+      group.position.y = y;
+      group.rotation.x = -Math.PI / 2;
+      const color = new THREE.Color(PART_COLORS[part]);
+      // Around the bell only the rings are drawn; the floor seal also carries its emblem.
+      const layers = part === 'bell' ? (['outer', 'middle', 'center'] as const) : (['outer', 'middle'] as const);
+      const rings = layers.map((ring, i) => {
+        const painted = hasAsset('circles', `${part}-${ring}`);
+        const tex = loader.load(painted ? `/art/circles/${part}-${ring}.webp` : circleDataUrl(art[ring]));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const mat = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), mat);
+        mesh.position.z = i * 0.01;
+        group.add(mesh);
+        return mesh;
+      });
+      group.scale.setScalar(0.3);
+      this.scene.add(group);
+      this.seals.push({ part, group, rings, shown: 0, color });
+    }
+  }
+
   resize() {
     const c = this.renderer.domElement;
     const w = c.clientWidth || window.innerWidth, h = c.clientHeight || window.innerHeight;
@@ -239,6 +315,7 @@ export class SongStage {
     if (!this.backdrop) return;
     const needH = 2 * Math.tan((this.camera.fov * Math.PI) / 360) * 27 * 1.25, needW = needH * this.camera.aspect * 1.2;
     this.backdrop.scale.setScalar(Math.max(1, needH / 19.1, needW / 34));
+    this.townLit?.scale.copy(this.backdrop.scale);
   }
 
   /** Spring the camera toward the current line's shot. Each new line is a cut with a little overshoot. */
@@ -345,6 +422,30 @@ export class SongStage {
       p.needsUpdate = true;
     }
 
+    // The storm's two bars: everything dims and flickers, then steadies when the older voice arrives.
+    const inBreak = !!song.breakBeats && beat >= song.breakBeats[0] && beat < song.breakBeats[1];
+    this.stormLevel += ((inBreak ? 1 : 0) - this.stormLevel) * Math.min(1, dt * (inBreak ? 2.5 : 1.6));
+    const flicker = this.stormLevel > 0.05 && !still ? 0.55 + 0.45 * Math.sin(t * 31) * Math.sin(t * 7.3) : 1;
+    const healed = song.motherBeat !== null && beat >= song.motherBeat;
+    const home = song.codaBeat !== null && beat >= song.codaBeat ? clamp01((beat - song.codaBeat) / 10) : 0;
+    for (const seal of this.seals) {
+      const joined = beat >= song.partBeats[seal.part] - 0.5;
+      seal.shown += ((joined ? 1 : 0) - seal.shown) * Math.min(1, dt * 2.2);
+      const ribbon = this.ribbons.find((r) => r.part === seal.part);
+      const level = seal.shown * (0.55 + (ribbon?.pulse ?? 0) * 0.3) * (1 - this.stormLevel * 0.65) * flicker * (1 - home * 0.7);
+      seal.group.scale.setScalar(0.3 + 0.7 * ease(seal.shown) + home * 0.5);
+      // Once she is singing too, every circle turns gold.
+      seal.rings.forEach((ring, i) => {
+        ring.material.opacity = Math.min(1, level * (i === 2 ? 1.2 : 1));
+        ring.material.color.lerp(healed ? GOLD : seal.color, Math.min(1, dt * 1.5));
+        if (!still) ring.rotation.z += dt * (i === 0 ? 0.16 : i === 1 ? -0.24 : 0) * (1 + this.climax * 4);
+      });
+      // At the end the circles lift away upward.
+      seal.group.position.y = CIRCLES[seal.part].y + home * (seal.part === 'bell' ? 0.4 : 3.5);
+    }
+    for (const mat of this.ringing) mat.opacity += ((beat >= song.lastNoteBeat && song.codaBeat !== null ? 1 : 0) - mat.opacity) * Math.min(1, dt * 3);
+    if (this.townLit) this.townLit.material.opacity = home;
+
     // Lantern, companion, moth.
     this.lanternPulse *= Math.max(0, 1 - dt * 4);
     this.companionPulse *= Math.max(0, 1 - dt * 2.4);
@@ -409,7 +510,7 @@ export class SongStage {
     const after = hasBell && beat >= song.lastNoteBeat ? clamp01((beat - song.lastNoteBeat) / 3) : 0;
     if (this.backdrop) {
       // The town brightens when its song is whole.
-      const lift = 0.5 + after * (song.ending === 'quiet' ? 0.18 : 0.36) + this.climax * 0.3;
+      const lift = (0.5 + after * (song.ending === 'quiet' ? 0.18 : 0.36) + this.climax * 0.3) * (1 - this.stormLevel * 0.5) * (this.stormLevel > 0.05 ? 0.8 + 0.5 * Math.max(0, flicker - 0.7) : 1);
       this.backdrop.material.color.setRGB(lift, lift * 0.96, lift * 1.1);
     }
     if (this.bloom) this.bloom.strength = 0.45 + this.climax * 0.8;

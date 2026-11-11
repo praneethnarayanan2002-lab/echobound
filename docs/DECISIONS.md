@@ -393,3 +393,54 @@ applied to the voices and not re-measured. **Not verified:** how it sounds.
 The voice sings vowels on pitch and cannot pronounce words; real sung vocals need
 generated or recorded audio (options and costs are in `Echobound_Asset_List.md`).
 
+## 2026-11-12 — Weight and pace: beats, memories, a low point
+The author found the game too simple and too fast, and wanted the intro's story carried
+through with emotion and a savior's arc. Each place now has five beats (arrive, meet,
+remember, choose, earn the line). The thread they carry: Lumen is the traveler's forgotten
+home; the bell's last note was never in the bronze but sung each dusk by the bell-keeper,
+who taught it to her child; the song the player assembles is her lullaby, and the last note
+is theirs to sing. Why the child left and where she is now stay unanswered, as the intro
+leaves them (a test guards this). The Stair is a new low point before the bell. It is an
+interlude on the client, not a ninth story node, so the blueprint's state machine is
+unchanged. The game's text keeps addressing the player as "you".
+
+## 2026-11-12 — The finale tells the reveal
+The song now runs: silence; the first line sung alone; one line per place with its part and
+its magic circle; two bars where the storm pushes back; the mother's voice joining on the
+last line; the last note sung into silence and answered by the bell; then the motif played
+home while the town's windows light and people come outside. Circles stack into a tower
+around the bell and turn gold when she joins.
+
+## 2026-11-12 — The author's asset pack
+A large pack arrived: storm and lightning paintings, memory scenes, portraits, cut-ins,
+painted circles, a new bell with a ringing state, effect clips, and fourteen vocal clips.
+All are optional by design and listed in a generated manifest. Storm paintings replace most
+of the old darkening and cloud overlay (fade with storm intensity; lightning painting on
+each strike). Vocal clips sing their lines; the synthesized tune and its bell doubling are
+dropped on those lines so two melodies never compete, and the clip's own timing drives the
+lyric highlighting and the bell's answer. The author offered third-party assets from public
+repositories; none were used, to keep one coherent look and avoid licence questions.
+
+### Phase 8 addendum — story weight, finale reveal, asset pack
+**Built:** beats for all five places and three endings; conversation, memory, ceremony,
+and stair screens; the restructured song and stage; import of every optional asset kind;
+storm-painting crossfade; recorded vocals with a setting; ambient effect clips per scene.
+**Verified:** 164 pytest cases pass (seven real-browser runs; a new one walks the station's
+beats, answers the conductor, sees the memory, hears a line ceremony announced, and reads
+the stair with the right helpers for its choices). 39 client tests pass, including the
+finale's order and recorded-clip timing. Looked at in a browser: arrival card, conversation
+with painted portraits, the reply screen, the station memory film, the harmony ceremony,
+the stair, and the finale at silence, fourth line, storm, mother, last note, home, and town,
+then the ending with its closing line. In a sound-on run all six vocal clips loaded, the
+first line sounded with no accompaniment, and the voice path read -11 to -20 dB.
+**Not verified:** nothing was listened to. Analysis of the vocal clips shows solo pitched
+singing of four to five and a half seconds each, but several sit nearer E minor than
+A minor, `rhythm-pulse` is only about half in key, `hum` is in another key, and the
+mother's note is a D (it is shifted to A, or E for the new-song ending). Whether words are
+correct and whether the clips sit well on the accompaniment needs ears. Storm paintings
+were not watched fading in story scenes after the change. Portraits for Wick and Maren do
+not exist, so their sprites stand in.
+**Cut:** the small "play the notes yourself" action from the storyboard's beat four.
+**Debt:** a listening and mix pass; a bell-chamber memory painting; the rain effect clips
+are unused because the game's own rain sits inside the scene.
+

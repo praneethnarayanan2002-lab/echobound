@@ -147,6 +147,26 @@ montages: `clip-descent.mp4` between the station and the grove, and `clip-crossi
 between the bridge and the tower. `tools/prepare_art.py` cuts them from the art pack with
 macOS `avconvert`. Reduced motion skips the montages.
 
+### The beats of a place
+
+A place is entered in beats, authored in `server/content/beats.py` and sent with each scene:
+an arrival line over the open painting, a short conversation with a portrait and three
+replies (replies change tone, never state), a memory of the traveler's childhood, and then
+the story panel and its choice. A choice that adds to the song is marked by a ceremony: a
+magic circle, the new lyric line, and that line sung once. Between the Glass Tower and the
+bell there is the Stair, where the storm takes the four notes and whoever was helped on the
+way brings one back each. "Skip to the choice" passes the beats.
+
+### Optional art and sound
+
+Everything in this list has a built-in stand-in and is picked up by name when present in
+the art pack (`tools/prepare_art.py` lists what it found in `client/src/assets.generated.json`):
+storm and lightning versions of each scene, memory scenes, the stair and finale scenes,
+dialogue portraits, cut-in close-ups, painted magic circles, the bell and its ringing state
+(`tools/make_props.py`), effect clips on black (shown with screen blending), and recorded
+vocal clips. With vocal clips present each lyric line is sung by its clip; the Sound panel
+can switch back to the built-in singer.
+
 ### The song
 
 Every place adds one part and one lyric line to a song, and the finale performs it.

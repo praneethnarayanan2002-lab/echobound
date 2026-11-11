@@ -58,6 +58,9 @@ CHARACTERS = {
     "char_echo": "echo",
     "char_pim": "pim",
     "char_tock": "tock",
+    "char_mother": "mother",
+    "char_mother_singing": "mother-singing",
+    "char_traveler_child": "traveler-child",
 }
 
 PROPS = {
@@ -96,6 +99,125 @@ def cut_clip(src: Path, out: Path, start: float, length: float) -> bool:
         capture_output=True, text=True,
     )
     return done.returncode == 0 and out.exists()
+
+
+# ---- optional art: every item has a built-in stand-in, and is used when its file exists ----
+# Storm and lightning versions of a scene: the same painting in bad weather, faded in with the storm.
+STORM = {"station": "station-storm", "grove": "grove-storm", "bridge": "bridge-storm", "tower": "tower-storm", "bell": "bell-storm"}
+LIGHTNING = {"bridge": "bridge-lightning", "bell": "bell-lightning"}
+MEMORY_PLACES = ["station", "grove", "bridge", "tower", "bell"]
+# Extra full scenes: game name -> file in the art pack.
+EXTRA_SCENES = {"stair": "scene-stair", "town-lit": "finale-town-lit", "townsfolk": "finale-townsfolk"}
+PARTS = ["melody", "harmony", "rhythm", "voice", "bell"]
+# Effect clips on black, blended as light. The rain clips are not used: the game's own rain sits inside the scene.
+FX = ["magic-burst", "light-rays", "gold-particles", "shockwave", "lightning", "fog", "embers"]
+
+
+def wav_span(path: Path) -> dict | None:
+    """Where the singing starts and stops in a vocal clip, and a gain that evens out its loudness."""
+    import struct
+
+    import numpy as np
+    b = path.read_bytes()
+    pos, fmt, data = 12, None, None
+    while pos < len(b) - 8:
+        cid, size = b[pos:pos + 4], struct.unpack("<I", b[pos + 4:pos + 8])[0]
+        if cid == b"fmt ":
+            fmt = struct.unpack("<HHIIHH", b[pos + 8:pos + 24])
+        if cid == b"data":
+            data = b[pos + 8:pos + 8 + size]
+        pos += 8 + size + (size & 1)
+    if not fmt or data is None:
+        return None
+    _, ch, sr, _, _, bits = fmt
+    if bits == 24:
+        a = np.frombuffer(data[:len(data) // 3 * 3], dtype=np.uint8).reshape(-1, 3)
+        x = (a[:, 0].astype(np.int32) | (a[:, 1].astype(np.int32) << 8) | (a[:, 2].astype(np.int8).astype(np.int32) << 16)) / 8388608.0
+    else:
+        x = np.frombuffer(data, dtype=np.int16) / 32768.0
+    if ch > 1:
+        x = x.reshape(-1, ch).mean(axis=1)
+    hop = sr // 50
+    env = np.array([np.sqrt((x[i:i + hop] ** 2).mean()) for i in range(0, len(x) - hop, hop)])
+    loud = np.where(env > max(0.02, env.max() * 0.12))[0]
+    if not len(loud):
+        return None
+    sung = np.sqrt((x[loud[0] * hop:loud[-1] * hop] ** 2).mean())
+    return {"onset": round(loud[0] * hop / sr, 2), "end": round(loud[-1] * hop / sr, 2), "gain": round(float(min(2.2, 0.16 / max(1e-4, sung))), 2)}
+
+
+def import_optional() -> None:
+    """Copy whatever optional art and sound the pack holds, and list it for the game."""
+    found: dict[str, list[str]] = {k: [] for k in ("storm", "lightning", "circles", "portraits", "memory", "vocals", "cutins", "fx", "scenes", "props")}
+
+    def plate(src_name: str, out_name: str, kind: str, key: str, width: int = 1672) -> None:
+        src = ART / f"{src_name}.webp"
+        if not src.exists():
+            return
+        img = Image.open(src).convert("RGB")
+        if img.size[0] != width:
+            img = img.resize((width, round(width * img.size[1] / img.size[0])), Image.LANCZOS)
+        save(img, out_name, quality=86)
+        found[kind].append(key)
+
+    for key, name in STORM.items():
+        plate(name, f"{key}-storm", "storm", key)
+    for key, name in LIGHTNING.items():
+        plate(name, f"{key}-lightning", "lightning", key)
+    for place in MEMORY_PLACES:
+        plate(f"memory-{place}", f"memory-{place}", "memory", place, width=1280)
+    for key, name in EXTRA_SCENES.items():
+        plate(name, f"scene-{key}", "scenes", key, width=1280)
+
+    def cutouts(folder: str, kind: str, size: tuple[int, int] | None, quality: int = 90) -> None:
+        for src in sorted((ART / folder).glob("*.webp")):
+            img = Image.open(src).convert("RGBA")
+            if size:
+                img = img.resize(size, Image.LANCZOS)
+            (OUT / folder).mkdir(parents=True, exist_ok=True)
+            img.save(OUT / folder / src.name, "WEBP", quality=quality, method=6)
+            found[kind].append(src.stem)
+        if found[kind]:
+            print(f"{folder:10s} {len(found[kind])} files")
+
+    cutouts("portraits", "portraits", (630, 770))
+    cutouts("cutins", "cutins", (1400, 700))
+    cutouts("circles", "circles", None)
+    # Circles are drawn large on screen but are thin line art: 1024 px keeps them sharp and small.
+    for f in (OUT / "circles").glob("*.webp") if (OUT / "circles").exists() else []:
+        img = Image.open(f)
+        if img.size == (2048, 2048):
+            img.resize((1024, 1024), Image.LANCZOS).save(f, "WEBP", quality=90, method=6)
+
+    # Vocal clips, with where the singing sits inside each one.
+    vocals: dict[str, dict] = {}
+    aout = ROOT / "client" / "public" / "audio" / "vocals"
+    for mp3 in sorted((ART / "vocals").glob("*.mp3")):
+        aout.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(mp3, aout / mp3.name)
+        wav = mp3.with_suffix(".wav")
+        vocals[mp3.stem] = (wav_span(wav) if wav.exists() else None) or {"onset": 0.2, "end": 5.0, "gain": 1.0}
+        found["vocals"].append(mp3.stem)
+    (ROOT / "client" / "src" / "audio" / "vocals.generated.json").write_text(json.dumps(vocals, indent=1) + "\n")
+    print(f"vocals     {len(vocals)} clips")
+
+    fout = ROOT / "client" / "public" / "video" / "fx"
+    for name in FX:
+        src = ART / "fx" / f"{name}.mp4"
+        if src.exists():
+            fout.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, fout / src.name)
+            found["fx"].append(name)
+    memory_film = ART / "video" / "memory-mother.mp4"
+    if memory_film.exists():
+        shutil.copyfile(memory_film, ROOT / "client" / "public" / "video" / "memory-mother.mp4")
+        found["fx"].append("memory-mother")
+    for name in ("bell", "bell-ringing"):
+        if (ART / "props" / f"{name}.webp").exists():
+            found["props"].append(name)
+
+    (ROOT / "client" / "src" / "assets.generated.json").write_text(json.dumps(found) + "\n")
+    print("optional:", {k: len(v) for k, v in found.items()})
 
 
 def save(img: Image.Image, name: str, quality: int = 86) -> None:
@@ -213,6 +335,8 @@ def main() -> None:
             print(f"video {name:14s} {out.stat().st_size // 1024} KB")
         else:
             print(f"video {name:14s} not cut (needs macOS avconvert and the source film); keeping the committed clip")
+
+    import_optional()
 
     scene_dir = ROOT / "client" / "src" / "scene"
     (scene_dir / "lights.generated.json").write_text(json.dumps(lights, separators=(",", ":")) + "\n")

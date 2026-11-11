@@ -1,6 +1,7 @@
 import { Assets, BlurFilter, ColorMatrixFilter, Container, DisplacementFilter, Graphics, Sprite, type Filter, type Texture } from 'pixi.js';
 import type { Mood } from '../shared/music';
 import { stage } from '../vfx/stage';
+import { hasAsset } from '../assets';
 import generatedLights from './lights.generated.json';
 import {
   ACTOR_ART, ACTOR_SPRITE_NAMES, MOOD_GRADE, MOTH_SPRITES, PLATE_URL, PROP_SPRITES, SCENES, actorPoint, spriteShape, spriteUrl,
@@ -16,6 +17,8 @@ const DEPTH_COLS = 96, DEPTH_ROWS = 54;
 
 /** A painting's depth: the texture that bends it on screen, and the same values for placing things on it. */
 export interface PlateDepth { texture: Texture; grid: Float32Array }
+/** The same scene painted in bad weather, and in the flash of a strike. Either may be missing. */
+export interface PlateWeather { storm: Texture | null; lightning: Texture | null }
 
 interface LightSprite { sprite: Sprite; base: number; phase: number; speed: number; size: number; x: number; y: number; depth: number }
 interface ActorSprite { spec: Actor; sprite: Sprite; shadow: Graphics; shown: number; baseScale: number; phase: number; pose: string; poseLeft: number }
@@ -29,6 +32,12 @@ class PlateLayer {
   readonly box = new Container();
   readonly lights = new Container();
   readonly sprite: Sprite;
+  /** The painting and its weather versions, bent together by the depth filter. */
+  private readonly plates = new Container();
+  private stormSprite: Sprite | null = null;
+  private strikeSprite: Sprite | null = null;
+  /** True when this scene has its own storm painting, so less darkening and cloud is laid over it. */
+  hasStormPlate = false;
   readonly lightSprites: LightSprite[] = [];
   readonly shafts: { sprite: Sprite; phase: number }[] = [];
   readonly actors: ActorSprite[] = [];
@@ -71,12 +80,23 @@ class PlateLayer {
     return this.depthGrid[gy * DEPTH_COLS + gx];
   }
 
-  constructor(id: SceneId, texture: Texture, glowTex: Texture, tex: Map<string, Texture>, depth: PlateDepth | null) {
+  constructor(id: SceneId, texture: Texture, glowTex: Texture, tex: Map<string, Texture>, depth: PlateDepth | null, weather: PlateWeather | null) {
     this.tex = tex;
     this.id = id;
     this.cfg = SCENES[id];
     this.sprite = new Sprite(texture);
-    this.box.addChild(this.sprite);
+    this.plates.addChild(this.sprite);
+    for (const kind of ['storm', 'lightning'] as const) {
+      const t = weather?.[kind];
+      if (!t) continue;
+      const sp = new Sprite(t);
+      sp.width = texture.width;
+      sp.height = texture.height;
+      sp.alpha = 0;
+      this.plates.addChild(sp);
+      if (kind === 'storm') { this.stormSprite = sp; this.hasStormPlate = true; } else this.strikeSprite = sp;
+    }
+    this.box.addChild(this.plates);
     const plateFilters: Filter[] = this.cfg.blur > 0 ? [new BlurFilter({ strength: this.cfg.blur, quality: 3 })] : [];
     if (depth && this.cfg.blur === 0) {
       // The depth map lies exactly over the painting. It is never drawn; the filter reads it.
@@ -89,7 +109,7 @@ class PlateLayer {
       this.depthGrid = depth.grid;
       plateFilters.push(this.bend);
     }
-    if (plateFilters.length) this.sprite.filters = plateFilters;
+    if (plateFilters.length) this.plates.filters = plateFilters;
 
     this.lights.blendMode = 'add';
     for (const [lx, ly, lr] of LIGHTS[this.cfg.plate] ?? []) {
@@ -345,6 +365,19 @@ class PlateLayer {
     }
   }
 
+  /** Fade the storm painting in with the weather, and the lightning painting with each strike. */
+  setWeather(stormAmount: number, strike: number, dt: number) {
+    if (this.stormSprite) {
+      const want = Math.min(1, Math.max(0, (stormAmount - 0.12) / 0.5));
+      this.stormSprite.alpha += (want - this.stormSprite.alpha) * Math.min(1, dt * 0.8);
+      this.stormSprite.visible = this.stormSprite.alpha > 0.005;
+    }
+    if (this.strikeSprite) {
+      this.strikeSprite.alpha = Math.min(1, strike * 1.5);
+      this.strikeSprite.visible = strike > 0.01;
+    }
+  }
+
   flicker(time: number, glow: number, energy: number) {
     const level = this.cfg.glow * glow * this.lightLevel;
     if (this.lanternGlow) {
@@ -400,6 +433,8 @@ class Backdrop {
   pointer = { x: 0, y: 0 };
   /** Presentation hooks other systems drive. None of them touch story state. */
   stormDim = 0;      // 0..1 darkening from the storm
+  /** 0..1 how far the storm has come in. Scenes with a storm painting fade to it. */
+  stormAmount = 0;
   flash = 0;         // 0..1 lightning relight
   warmth = 0;        // 0..1 lantern warmth from trust
   energy = 0;        // 0..1 beat energy on lights
@@ -421,6 +456,7 @@ class Backdrop {
 
   private textures = new Map<PlateId, Texture>();
   private depths = new Map<PlateId, PlateDepth>();
+  private weather = new Map<PlateId, PlateWeather>();
   /** Every character and prop texture, by sprite name. */
   readonly tex = new Map<string, Texture>();
   /** True while Restore is locked: its sigil sits dark in the floor. */
@@ -465,6 +501,13 @@ class Backdrop {
       const names = [...ACTOR_SPRITE_NAMES, ...Object.values(MOTH_SPRITES), ...Object.values(PROP_SPRITES)];
       const loadedSprites = await Promise.all(names.map((n) => Assets.load<Texture>(spriteUrl(n)).catch(() => null)));
       names.forEach((n, i) => { const t = loadedSprites[i]; if (t) this.tex.set(n, t); });
+      for (const id of ids) {
+        const [stormTex, strikeTex] = await Promise.all([
+          hasAsset('storm', id) ? Assets.load<Texture>(`/art/${id}-storm.webp`).catch(() => null) : null,
+          hasAsset('lightning', id) ? Assets.load<Texture>(`/art/${id}-lightning.webp`).catch(() => null) : null,
+        ]);
+        if (stormTex || strikeTex) this.weather.set(id, { storm: stormTex, lightning: strikeTex });
+      }
       this.glowTex = stage.atlas[0];
       stage.bg.filters = [this.filter];
       window.addEventListener('pointermove', (e) => {
@@ -485,7 +528,7 @@ class Backdrop {
     const cfg = SCENES[id];
     // A transition effect may take over the swap (it snapshots the old scene and reveals the new one).
     const handled = !instant && this.current && this.onBeforeSwap ? this.onBeforeSwap(this.current.id, id) : false;
-    const layer = new PlateLayer(id, this.textures.get(cfg.plate)!, this.glowTex, this.tex, this.depths.get(cfg.plate) ?? null);
+    const layer = new PlateLayer(id, this.textures.get(cfg.plate)!, this.glowTex, this.tex, this.depths.get(cfg.plate) ?? null, this.weather.get(cfg.plate) ?? null);
     layer.mothTrapped = !this.flags.mothRescued;
     layer.alpha = instant || handled || !this.current ? 1 : 0;
     layer.box.alpha = layer.alpha;
@@ -616,6 +659,7 @@ class Backdrop {
       c.layout(W, H, px, py, time, this.still, cx, cy, this.kick, fh);
       c.animateCast(time, dt, this.flags, this.still, this.sigilLocked);
       c.flicker(time, 1 + this.warmth * 0.5, this.energy);
+      c.setWeather(this.stormAmount, this.flash, dt);
       this.figures.length = 0;
       for (const a of c.actors) {
         if (a.shown < 0.5 || a.spec.id === 'echo') continue;
@@ -639,8 +683,10 @@ class Backdrop {
       this.grade = lerpGrade(this.gradeFrom, this.gradeTo, t);
     }
     const g = this.grade;
-    const storm = 1 - this.stormDim * 0.42;
-    const flash = 1 + this.flash * 0.9;
+    // A scene with its own storm painting is already dark and lit for a strike: lay much less on top.
+    const painted = !!this.current?.hasStormPlate;
+    const storm = 1 - this.stormDim * (painted ? 0.12 : 0.42);
+    const flash = 1 + this.flash * (painted ? 0.35 : 0.9);
     const warm = this.warmth * 0.06;
     const rc = this.recolor, lift = 1 + this.swell * 0.06;
     this.filter.matrix = gradeMatrix({

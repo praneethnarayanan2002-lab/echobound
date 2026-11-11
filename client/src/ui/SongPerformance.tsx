@@ -1,23 +1,30 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { hasAsset } from '../assets';
 import { audio } from '../audio/engine';
 import { PART_NAMES, buildSong, type PartId } from '../audio/song';
 import { SongPlayer } from '../audio/songPlayer';
+import { vocalsFor } from '../audio/vocals';
 import { useGame } from '../state/store';
 import { SongStage } from '../three/songStage';
 import { stage } from '../vfx/stage';
+import { storm } from '../weather/storm';
+import { FxClip } from './FxClip';
+import { MagicCircle } from './MagicCircle';
 
 const PARTS: PartId[] = ['melody', 'harmony', 'rhythm', 'voice', 'bell'];
 const PLATE: Record<string, string> = { E_RESTORE: 'restore', E_REMIX: 'remix', E_QUIET: 'quiet' };
 /** Who is shown, anime-style, as each part joins: a panel cuts across the screen with their portrait. */
-const CUT_INS: Record<string, { art: string; name: string }> = {
-  melody: { art: 'char_traveler_playing', name: 'The Traveler' },
-  'harmony:moth': { art: 'char_moth_up', name: 'The Lantern Moth' },
+const CUT_INS: Record<string, { art: string; name: string; painted?: string }> = {
+  melody: { art: 'char_traveler_playing', name: 'The Traveler', painted: 'traveler-singing' },
+  'harmony:moth': { art: 'char_moth_up', name: 'The Lantern Moth', painted: 'moth' },
   'harmony:lantern': { art: 'prop_lantern', name: 'The Brightest Lantern' },
   'rhythm:pulse': { art: 'char_traveler_tapping', name: 'A Steady Pulse' },
-  'rhythm:echo': { art: 'char_echo', name: 'The Echo' },
-  'voice:keeper': { art: 'char_keeper_walking', name: 'The Tower Keeper' },
+  'rhythm:echo': { art: 'char_echo', name: 'The Echo', painted: 'echo' },
+  'voice:keeper': { art: 'char_keeper_walking', name: 'The Tower Keeper', painted: 'keeper-singing' },
   'voice:crystal': { art: 'prop_crystal', name: 'The Resonance Crystal' },
 };
+/** The picture for a cut-in: the painted close-up when the art pack has one, else the sprite. */
+const cutInArt = (c: { art: string; painted?: string }) => (c.painted && hasAsset('cutins', c.painted) ? { url: `/art/cutins/${c.painted}.webp`, wide: true } : { url: `/art/${c.art}.webp`, wide: false });
 
 /**
  * The finale: the song the player wrote, performed once, staged like an anime set piece. The
@@ -32,7 +39,7 @@ export function SongPerformance() {
   const soundMode = useGame((s) => s.soundMode);
   const host = useRef<HTMLDivElement>(null);
   const leaveRef = useRef<() => void>(() => {});
-  const song = useMemo(() => (cue ? buildSong(cue.input, cue.motifId) : null), [cue]);
+  const song = useMemo(() => (cue ? buildSong(cue.input, cue.motifId, vocalsFor(settings.songVoice)) : null), [cue, settings.songVoice]);
   /** How many syllables have been sung, which line is current, and which parts have joined. */
   const [sung, setSung] = useState(0);
   const [lineIndex, setLineIndex] = useState(-1);
@@ -40,10 +47,12 @@ export function SongPerformance() {
   const [progress, setProgress] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [struck, setStruck] = useState(false);
+  /** Where the song is: the silence before it, the storm's break, her voice joining, the way home, the town. */
+  const [moment, setMoment] = useState<'silence' | 'song' | 'storm' | 'mother' | 'home' | 'town'>('silence');
 
   useEffect(() => {
     if (!song || !cue || !host.current) return;
-    setSung(0); setLineIndex(-1); setJoined(0); setProgress(0); setLeaving(false); setStruck(false);
+    setSung(0); setLineIndex(-1); setJoined(0); setProgress(0); setLeaving(false); setStruck(false); setMoment('silence');
     const plate = PLATE[cue.endingId] ?? 'restore';
     const player = new SongPlayer(song);
     // A fresh canvas for every performance: a WebGL context is not reused once it has been released.
@@ -67,7 +76,7 @@ export function SongPerformance() {
     const starts = song.lines.flatMap((l) => l.syllables.map((s) => s.beat));
     const partOrder = PARTS.filter((p) => song.lines.some((l) => l.part === p));
     let last = performance.now(), done = false, raf = 0, timer = 0;
-    let shownSung = 0, shownLine = -1, shownJoined = 0, shownProgress = 0, shownStruck = false;
+    let shownSung = 0, shownLine = -1, shownJoined = 0, shownProgress = 0, shownStruck = false, shownMoment = 'silence';
     const hasBell = song.lines.some((l) => l.part === 'bell');
     const leave = () => {
       if (done) return;
@@ -94,7 +103,15 @@ export function SongPerformance() {
       if (j !== shownJoined) { shownJoined = j; setJoined(j); }
       const pr = Math.round(Math.min(1, Math.max(0, beat / song.totalBeats)) * 200) / 200;
       if (pr !== shownProgress) { shownProgress = pr; setProgress(pr); }
-      if (hasBell && !shownStruck && beat >= song.lastNoteBeat) { shownStruck = true; setStruck(true); }
+      if (hasBell && !shownStruck && beat >= song.partBeats.bell) { shownStruck = true; setStruck(true); }
+      const m = song.codaBeat !== null && beat >= song.codaBeat + 7 ? 'town' : song.codaBeat !== null && beat >= song.codaBeat ? 'home'
+        : song.motherBeat !== null && beat >= song.motherBeat ? 'mother' : song.breakBeats && beat >= song.breakBeats[0] && beat < song.breakBeats[1] ? 'storm'
+        : beat >= song.lines[0].startBeat - 1.5 ? 'song' : 'silence';
+      if (m !== shownMoment) {
+        // The storm announces itself with thunder.
+        if (m === 'storm') { storm.strike({ close: true }); window.setTimeout(() => storm.strike({ close: true }), 2300); }
+        shownMoment = m; setMoment(m);
+      }
       if (beat >= song.totalBeats) leave();
     };
     // A hidden development pane throttles animation frames; the keep-alive loop uses a timer instead.
@@ -126,10 +143,31 @@ export function SongPerformance() {
   const cutIn = newest && newest.part !== 'bell' ? CUT_INS[newest.part === 'melody' ? 'melody' : `${newest.part}:${newest.layer}`] : null;
 
   return (
-    <div className={`song-stage ending-${song.ending} ${leaving ? 'leaving' : ''} ${struck ? 'struck' : ''} ${settings.reduceFlashes ? 'no-flash' : ''}`} role="dialog" aria-modal="true" aria-label={`Your song: ${song.title}`}>
+    <div className={`song-stage ending-${song.ending} moment-${moment} ${leaving ? 'leaving' : ''} ${struck ? 'struck' : ''} ${settings.reduceFlashes ? 'no-flash' : ''}`} role="dialog" aria-modal="true" aria-label={`Your song: ${song.title}`}>
       <div ref={host} className="song-canvas-host" aria-hidden="true" />
       <div className="song-shade" aria-hidden="true" />
+      <FxClip name="gold-particles" opacity={0.75} />
+      {moment === 'home' || moment === 'town' ? <FxClip name="light-rays" opacity={0.8} /> : null}
+      {moment === 'storm' && <div className="song-storm" aria-hidden="true" />}
+      {moment === 'storm' && <FxClip name="lightning" loop={false} />}
+      {struck && <FxClip name="shockwave" loop={false} className="fx-center" />}
+      <div className="song-silence" aria-hidden="true" />
       <div className="song-halftone" aria-hidden="true" />
+      {/* Her voice joins: the memory opens beside the bell. */}
+      {(moment === 'mother') && hasAsset('cutins', 'mother-singing') && (
+        <div className="song-mother" aria-hidden="true">
+          <img src="/art/cutins/mother-singing.webp" alt="" draggable={false} />
+          <p>She is singing with you.</p>
+        </div>
+      )}
+      {/* Home: the town comes out to listen. */}
+      {moment === 'town' && hasAsset('scenes', 'townsfolk') && (
+        <div className="song-town" aria-hidden="true">
+          <div className="song-town-picture" style={{ backgroundImage: 'url(/art/scene-townsfolk.webp)' }} />
+          <p>All over Lumen, people step outside and look up.</p>
+        </div>
+      )}
+      {struck && <MagicCircle part="bell" className="song-seal" />}
       {/* A burst of speed lines on every new line, and a long one on the last note. */}
       {lineIndex >= 0 && <div key={`burst-${lineIndex}`} className="song-speed burst" aria-hidden="true" />}
       {struck && <div className="song-speed long" aria-hidden="true" />}
@@ -139,7 +177,7 @@ export function SongPerformance() {
         <div key={`cut-${newest.part}`} className={`cut-in part-${newest.part} ${joined % 2 ? 'from-left' : 'from-right'}`} aria-hidden="true">
           <div className="cut-in-band">
             <div className="cut-in-lines" />
-            <img src={`/art/${cutIn.art}.webp`} alt="" draggable={false} />
+            <img className={cutInArt(cutIn).wide ? 'wide' : ''} src={cutInArt(cutIn).url} alt="" draggable={false} />
             <p className="cut-in-text"><span>{PART_NAMES[newest.part]}</span><strong>{cutIn.name}</strong></p>
           </div>
         </div>

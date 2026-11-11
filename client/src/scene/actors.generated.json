@@ -124,5 +124,26 @@
    0.5111,
    0.9833
   ]
+ },
+ "char_mother": {
+  "aspect": 0.6667,
+  "anchor": [
+   0.4385,
+   0.9896
+  ]
+ },
+ "char_mother_singing": {
+  "aspect": 0.6667,
+  "anchor": [
+   0.4385,
+   0.9902
+  ]
+ },
+ "char_traveler_child": {
+  "aspect": 0.6667,
+  "anchor": [
+   0.481,
+   0.9902
+  ]
  }
 }

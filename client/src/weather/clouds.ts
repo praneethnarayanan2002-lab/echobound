@@ -18,6 +18,8 @@ class Clouds {
   cover = 0;
   /** 0..1: the clouds draw apart from the middle (endings). */
   part = 0;
+  /** 0..1 multiplier on the whole layer, lowered where the sky's storm is already painted. */
+  thin = 1;
   private coverNow = 0;
   private partNow = 0;
 
@@ -85,7 +87,7 @@ class Clouds {
       else s.scale.set(size / 64, (size * (0.36 + p.layer * 0.05)) / 64);
       s.rotation = churn * (this.painted ? 0.015 : 0.05);
       const dark = (this.painted ? 0.5 : 0.3) + intensity * 0.42;
-      s.alpha = Math.min(0.95, this.coverNow * dark * (1 - this.partNow * 0.85) + p.lit * 0.3);
+      s.alpha = Math.min(0.95, this.coverNow * dark * (1 - this.partNow * 0.85) + p.lit * 0.3) * this.thin;
       const l = Math.min(1, p.lit);
       if (this.painted) {
         // Painted clouds are tinted down as the storm deepens and flare toward white when lit from within.

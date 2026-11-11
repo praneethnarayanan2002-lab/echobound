@@ -4,7 +4,7 @@ import { buildPlan, type ArrangementId } from '../audio/plans';
 import type { InstrumentId, Mood, MotifId } from '../shared/music';
 import { api, ApiFailure, newRequestId } from './api';
 import { gameEvents } from './events';
-import type { ChoiceView, JourneyView, NodeId, RunView, SongView } from './types';
+import type { ChoiceView, JourneyView, NodeId, RunView, SongLine, SongView, Stair } from './types';
 
 export type Screen = 'title' | 'intro' | 'setup' | 'story' | 'journey';
 
@@ -16,6 +16,12 @@ const MONTAGES: Record<string, Omit<MontageCue, 'onCovered'>> = {
   'S0>S1': { src: '/video/clip-descent.mp4', start: 0, end: 4.2, caption: 'Down from the station, toward the grove' },
   'S2>S3': { src: '/video/clip-crossing.mp4', start: 0, end: 5.5, caption: 'Across the glass, to the tower door' },
 };
+/** Where the player is inside a place: arriving, talking, remembering, or at the choice. */
+export type Beat = 'arrive' | 'talk' | 'memory' | 'choose';
+/** A line just added to the song, shown and sung once before the journey moves on. */
+export interface CeremonyCue { song: SongView; line: SongLine; motifId: MotifId; onDone: () => void }
+/** The low point on the stair. `onCovered` fires once the screen is dark, so the scene can change behind it. */
+export interface StairCue { stair: Stair; motifId: MotifId; onCovered: () => void }
 /** A finished song and where it was finished, ready to be performed. */
 export interface SongCue { input: SongView; motifId: MotifId; endingId: NodeId }
 /** How long the painted finale holds the screen before the song takes over. */
@@ -31,6 +37,8 @@ export interface Settings {
   reducedMotion: boolean;
   reduceFlashes: boolean;
   quality: Quality;
+  /** Who sings the song: the recorded vocal clips, or the built-in synthesized singer. */
+  songVoice: 'recorded' | 'synth';
 }
 
 const SETTINGS_KEY = 'echobound.settings';
@@ -39,7 +47,7 @@ const RUN_KEY = 'echobound.runId';
 const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function loadSettings(): Settings {
-  const base: Settings = { master: 0.8, music: 0.9, weather: 0.8, sfx: 0.8, muted: false, reducedMotion: prefersReducedMotion(), reduceFlashes: false, quality: 'auto' };
+  const base: Settings = { master: 0.8, music: 0.9, weather: 0.8, sfx: 0.8, muted: false, reducedMotion: prefersReducedMotion(), reduceFlashes: false, quality: 'auto', songVoice: 'recorded' };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) return { ...base, ...(JSON.parse(raw) as Partial<Settings>) };
@@ -87,6 +95,12 @@ interface GameStore {
   /** The browser would not restart sound on its own after the tab came back. */
   needsResume: boolean;
   journalOpen: boolean;
+  /** Which beat of the current place is showing. */
+  beat: Beat;
+  setBeat: (b: Beat) => void;
+  ceremony: CeremonyCue | null;
+  stair: StairCue | null;
+  clearStair: () => void;
   /** The song being performed right now, or null. */
   song: SongCue | null;
   /** True from the moment an ending is reached until its song has played (or been skipped). */
@@ -139,6 +153,11 @@ export const useGame = create<GameStore>((set, get) => ({
   paused: false,
   needsResume: false,
   journalOpen: false,
+  beat: 'choose',
+  setBeat: (b) => set({ beat: b }),
+  ceremony: null,
+  stair: null,
+  clearStair: () => { const { view } = get(); set({ stair: null }); if (view) playMusicFor(view); },
   song: null,
   songPending: false,
   settings: loadSettings(),
@@ -168,7 +187,7 @@ export const useGame = create<GameStore>((set, get) => ({
       applyAudioSettings(get().settings);
       const saved = get().savedRun;
       if (resume && saved) {
-        set({ soundMode: mode, view: saved, hud: { trust: saved.state.trust, resonance: saved.state.resonance }, screen: 'story', feedback: null, starting: false });
+        set({ soundMode: mode, view: saved, hud: { trust: saved.state.trust, resonance: saved.state.resonance }, screen: 'story', feedback: null, starting: false, beat: 'choose' });
         playMusicFor(saved);
         gameEvents.emit({ type: 'scene-enter', nodeId: saved.state.currentNode, from: null, view: saved, resumed: true });
       } else {
@@ -195,7 +214,7 @@ export const useGame = create<GameStore>((set, get) => ({
       saveLocal(RUN_KEY, view.runId);
       audio.resetRun();
       gameEvents.emit({ type: 'run-reset' });
-      set({ view, hud: { trust: 0, resonance: 0 }, savedRun: view, journey: null, screen: 'story', pending: false, feedback: null });
+      set({ view, hud: { trust: 0, resonance: 0 }, savedRun: view, journey: null, screen: 'story', pending: false, feedback: null, beat: view.scene.beats ? 'arrive' : 'choose' });
       playMusicFor(view);
       gameEvents.emit({ type: 'scene-enter', nodeId: 'S0', from: null, view, resumed: false });
     } catch (e) {
@@ -229,7 +248,21 @@ export const useGame = create<GameStore>((set, get) => ({
         await new Promise<void>((covered) => set({ montage: { ...cue, onCovered: covered } }));
         if (get().view?.runId !== view.runId) return;
       }
-      set({ view: next, pending: false, songPending: next.scene.isEnding });
+      // A choice that adds to the song is marked there and then: the line is written and sung once.
+      const earned = next.song.lines.length > view.song.lines.length && !next.scene.isEnding ? next.song.lines[next.song.lines.length - 1] : null;
+      if (earned) {
+        await new Promise<void>((done) => set({ ceremony: { song: next.song, line: earned, motifId: next.state.motifId, onDone: done } }));
+        set({ ceremony: null });
+        if (get().view?.runId !== view.runId) return;
+      }
+      // On the climb to the bell the storm takes the tune. The scene changes while the screen is dark.
+      const stair = from === 'S3' ? next.scene.beats?.stair : null;
+      if (stair) {
+        await new Promise<void>((covered) => set({ stair: { stair, motifId: next.state.motifId, onCovered: covered } }));
+        if (get().view?.runId !== view.runId) return;
+      }
+      set({ view: next, pending: false, songPending: next.scene.isEnding, beat: next.scene.beats && !next.scene.isEnding ? 'arrive' : 'choose' });
+      if (earned && !stair) playMusicFor(next);
       gameEvents.emit({ type: 'scene-enter', nodeId: next.state.currentNode, from, view: next, resumed: false });
       if (next.scene.isEnding) {
         // The painted finale has its moment; then the town's song is performed.
@@ -302,7 +335,7 @@ export const useGame = create<GameStore>((set, get) => ({
     saveLocal(RUN_KEY, null);
     audio.stopMusic(0.8);
     gameEvents.emit({ type: 'run-reset' });
-    set({ view: null, savedRun: null, journey: null, song: null, songPending: false, screen: 'setup', feedback: null, error: null, journalOpen: false });
+    set({ view: null, savedRun: null, journey: null, song: null, songPending: false, ceremony: null, stair: null, beat: 'choose', screen: 'setup', feedback: null, error: null, journalOpen: false });
   },
 
   setPaused: (p) => {

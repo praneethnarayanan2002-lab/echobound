@@ -151,6 +151,16 @@ class AudioEngine {
     window.setTimeout(() => { voice.dispose(); gain.dispose(); }, (4 * spacing + 5) * 1000);
   }
 
+  /** Sound one bell note now, outside any arrangement. Silent in quiet mode. */
+  chime(midi: number, velocity = 0.5) {
+    if (this.mode !== 'sound') return;
+    const voice = createVoice('bell');
+    const gain = new Tone.Gain(Tone.dbToGain(-11)).connect(this.rack.inputs.bell);
+    voice.output.connect(gain);
+    voice.trigger([midi], 1.2, Tone.now() + 0.02, velocity);
+    window.setTimeout(() => { voice.dispose(); gain.dispose(); }, 6000);
+  }
+
   get isRunning(): boolean {
     return this.started && !this.paused;
   }
