@@ -504,3 +504,39 @@ arrive at the end of the town-waking film, with a starry, musical, dreamlike ani
   prose have small arrival animations.
 **Verified:** 46 unit tests, the full pytest suite with browser playthroughs, and the title
 seen in place over the film's last frame. Not verified by ear.
+
+## 2026-11-12 — A steady meter for the finale, a voice level of its own, and a jitter pass
+The author reported that the finale felt slow and out of rhythm (asking for about a second
+between lines), that the singing was sometimes not heard, and jitter and lag in play.
+- **Meter.** Every line is now two bars of four at 88 BPM: sung from the downbeat for six
+  and a half beats, then a rest of a beat and a half (1.02 s). `tools/vocals.py` fits each
+  recorded clip to that: it trims the lead-in, changes the clip's speed without changing
+  its pitch (WSOLA, at most a fifth either way) so the singing lasts 6.5 beats, and brings
+  every clip to the same loudness. The fitted clips are WAV, so timing is exact. The game
+  starts each clip early by its lead-in, so the first word lands on the beat. The opening
+  silence is one bar and the storm's break is half a bar. Source clips in the art pack are
+  not changed. Checked by measurement: pitch of every clip within 1% of the original.
+- **Voice.** The singers have their own bus, reverb and a "Singing" slider, and no longer
+  pass through the music bus (so thunder's dip and the music level do not touch them).
+  Measured through a whole song: singing at about -14 dB on all five lines, 9 to 20 dB
+  above the band. Before, four clips were capped 2 to 3 dB under the rest.
+- **Jitter.** Found by playing the whole game in Chrome with a frame probe and a trace:
+  - Pictures were decoded and sent to the graphics card the first time they were drawn. Now
+    every scene plate is sent ahead of time one by one, and each place's portraits, memory
+    picture and the finale's cut-ins are decoded before they are needed.
+  - The finale's stage builds its shaders in the background before its first frame, and
+    stops drawing while the town film covers it.
+  - No filter sits over anything that moves: the memory picture, the mother's portrait in
+    the finale, and every text arrival lost their blur or drop-shadow. The memory's ring of
+    light is drawn at screen size and enlarged, not drawn three screens wide.
+  - Removed deliberate stutters: the stepped flicker of the finale's storm, the shake and
+    frozen frames when a meter fills, the stepped squash of the moth, and a glow that
+    followed the raw loudness of the music frame by frame (it now follows a slow average).
+**Measured** over a full playthrough at full motion (headless Chrome on this Mac, 1440 x 900):
+frames longer than 50 ms fell from 25 to 4 (two of those are the page loading), the 450 ms
+catch on a scene change and the hitches as portraits appear are gone, and the freeze as the
+finale's stage is built fell from about 1.7 s to about 0.2 s, under the fade from black. The
+average frame rate in these runs follows the display's refresh rate, which changed between
+runs, so only the hitches are compared. Not measured on the author's own browser.
+**Not verified by ear.** Timing, levels and pitch are measured; how the fitted clips sound is
+for the author to judge. The built-in singer remains one click away in the sound panel.

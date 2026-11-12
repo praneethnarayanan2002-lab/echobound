@@ -40,6 +40,8 @@ export interface Settings {
   music: number;
   weather: number;
   sfx: number;
+  /** How loud the singing is, apart from everything else. */
+  voice: number;
   muted: boolean;
   reducedMotion: boolean;
   reduceFlashes: boolean;
@@ -54,7 +56,7 @@ const RUN_KEY = 'echobound.runId';
 const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function loadSettings(): Settings {
-  const base: Settings = { master: 0.8, music: 0.9, weather: 0.8, sfx: 0.8, muted: false, reducedMotion: prefersReducedMotion(), reduceFlashes: false, quality: 'auto', songVoice: 'recorded' };
+  const base: Settings = { master: 0.8, music: 0.9, weather: 0.8, sfx: 0.8, voice: 1, muted: false, reducedMotion: prefersReducedMotion(), reduceFlashes: false, quality: 'auto', songVoice: 'recorded' };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) return { ...base, ...(JSON.parse(raw) as Partial<Settings>) };
@@ -141,6 +143,7 @@ function applyAudioSettings(s: Settings) {
   audio.setVolume('music', s.music);
   audio.setVolume('weather', s.weather);
   audio.setVolume('sfx', s.sfx);
+  audio.setVolume('voice', s.voice);
   audio.setMuted(s.muted);
 }
 

@@ -448,13 +448,15 @@ export function installDirector() {
     void at;
   };
 
+  let bloomLevel = 0;
   stage.onStep((dt) => step(dt));
   stage.onRender(() => {
     ambient.energy = audio.loudness();
-    // Bloom breathes with the music — quiet feels intimate, loud feels massive
+    // The glow swells a little with the music. It follows a slow average of the loudness, never the
+    // loudness itself: that changes every frame, and a glow that changes every frame flickers.
     if (stage.bloom && stage.tier !== 'low') {
-      const loud = audio.loudness();
-      stage.bloom.bloomScale = 0.6 + loud * 0.55;
+      bloomLevel += (Math.min(1, audio.loudness()) - bloomLevel) * 0.02;
+      stage.bloom.bloomScale = 0.66 + bloomLevel * 0.2;
     }
   });
   audio.notes.on(onNote);

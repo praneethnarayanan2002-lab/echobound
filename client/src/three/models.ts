@@ -32,7 +32,8 @@ export function glowTexture(glyph = '', size = 128): THREE.CanvasTexture {
 export function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    // Decoded before it is handed over: a picture that is decoded as it is first drawn holds up that frame.
+    img.onload = () => { img.decode().then(() => resolve(img), () => resolve(img)); };
     img.onerror = () => resolve(null);
     img.src = url;
   });

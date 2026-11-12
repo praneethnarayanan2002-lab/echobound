@@ -165,7 +165,10 @@ storm and lightning versions of each scene, memory scenes, the stair and finale 
 dialogue portraits, cut-in close-ups, painted magic circles, the bell and its ringing state
 (`tools/make_props.py`), effect clips on black (shown with screen blending), and recorded
 vocal clips. With vocal clips present each lyric line is sung by its clip; the Sound panel
-can switch back to the built-in singer.
+can switch back to the built-in singer and has a level for the singing on its own.
+`tools/vocals.py` fits each clip to the song's meter: it trims the lead-in, changes the
+speed without changing the pitch so the singing lasts six and a half beats, and evens out
+the loudness. Run it alone (`python tools/vocals.py`) after adding or replacing a clip.
 
 ### The song
 

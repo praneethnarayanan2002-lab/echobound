@@ -57,6 +57,11 @@ export function SoundPanel({ open, onClose }: { open: boolean; onClose: () => vo
           onChange={(e) => setSetting('master', Number(e.target.value))} disabled={quiet} />
       </label>
       <label className="field slider">
+        <span className="field-label"><span aria-hidden="true">🎤</span> Singing</span>
+        <input type="range" min={0} max={1} step={0.02} value={settings.voice} style={{ ['--fill' as string]: `${settings.voice * 100}%` }}
+          onChange={(e) => setSetting('voice', Number(e.target.value))} disabled={quiet} />
+      </label>
+      <label className="field slider">
         <span className="field-label"><span aria-hidden="true">⛈</span> Storm</span>
         <input type="range" min={0} max={1} step={0.02} value={settings.weather} style={{ ['--fill' as string]: `${settings.weather * 100}%` }}
           onChange={(e) => setSetting('weather', Number(e.target.value))} disabled={quiet} />

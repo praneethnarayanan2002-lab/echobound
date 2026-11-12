@@ -25,6 +25,7 @@ class AudioEngine {
   musicBus!: Tone.Gain;
   /** Ducking stage on the music path, pulled down briefly under close thunder. */
   musicDuck!: Tone.Gain;
+  voiceBus!: Tone.Gain;
   weatherBus!: Tone.Gain;
   sfxBus!: Tone.Gain;
   analyser!: Tone.Analyser;
@@ -41,7 +42,7 @@ class AudioEngine {
   private replaced: Arrangement | null = null;
   private outgoing = new Set<Arrangement>();
   private starting: Promise<void> | null = null;
-  private volumes = { master: 0.8, music: 0.9, weather: 0.8, sfx: 0.8 };
+  private volumes = { master: 0.8, music: 0.9, weather: 0.8, sfx: 0.8, voice: 1 };
   private disposeTimers = new Map<Arrangement, number>();
   /** Instruments in the plan that is playing (or, in quiet mode, being shown). */
   planLabel = '';
@@ -63,6 +64,8 @@ class AudioEngine {
     this.musicDuck = new Tone.Gain(1).connect(this.musicBus);
     this.weatherBus = new Tone.Gain(this.volumes.weather).connect(this.master);
     this.sfxBus = new Tone.Gain(this.volumes.sfx).connect(this.master);
+    // The singing has its own way to the master: it is never dipped with the music, and has its own level.
+    this.voiceBus = new Tone.Gain(this.volumes.voice).connect(this.master);
     this.rack = new InstrumentRack(this.musicDuck);
     this.thunderVerb = new Tone.Reverb({ decay: 9, preDelay: 0.03, wet: 0.6 }).connect(this.weatherBus);
     // Render every impulse response now, inside the start gesture, so no scene change ever hitches.
@@ -309,17 +312,18 @@ class AudioEngine {
     if (this.started) this.master.gain.rampTo(m || this.hushed ? 0 : this.volumes.master, 0.08);
   }
 
-  setVolume(bus: 'master' | 'music' | 'weather' | 'sfx', v: number) {
+  setVolume(bus: 'master' | 'music' | 'weather' | 'sfx' | 'voice', v: number) {
     const value = Math.min(1, Math.max(0, v));
     this.volumes[bus] = value;
     if (!this.started) return;
     if (bus === 'master') { if (!this.muted && !this.hushed) this.master.gain.rampTo(value, 0.05); }
     else if (bus === 'music') this.musicBus.gain.rampTo(value, 0.05);
     else if (bus === 'weather') this.weatherBus.gain.rampTo(value, 0.05);
+    else if (bus === 'voice') this.voiceBus.gain.rampTo(value, 0.05);
     else this.sfxBus.gain.rampTo(value, 0.05);
   }
 
-  getVolume(bus: 'master' | 'music' | 'weather' | 'sfx') {
+  getVolume(bus: 'master' | 'music' | 'weather' | 'sfx' | 'voice') {
     return this.volumes[bus];
   }
 

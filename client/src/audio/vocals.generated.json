@@ -1,72 +1,86 @@
 {
  "bell-quiet": {
-  "onset": 0.2,
-  "end": 4.64,
-  "gain": 1.64
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "bell-remix": {
-  "onset": 0.12,
-  "end": 5.28,
-  "gain": 0.82
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "bell-restore": {
-  "onset": 0.12,
-  "end": 5.18,
-  "gain": 1.22
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "harmony-lantern": {
-  "onset": 0.18,
-  "end": 4.74,
-  "gain": 1.16
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "harmony-moth": {
-  "onset": 0.02,
-  "end": 4.98,
-  "gain": 1.74
+  "onset": 0.018,
+  "end": 4.45,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "hum": {
-  "onset": 0.02,
-  "end": 4.0,
-  "gain": 1.2
+  "onset": 0.022,
+  "end": 4.454,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "melody-little-lantern": {
-  "onset": 0.34,
-  "end": 5.44,
-  "gain": 1.19
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "melody-night-window": {
-  "onset": 0.52,
-  "end": 4.96,
-  "gain": 1.08
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "melody-river-letter": {
-  "onset": 0.12,
-  "end": 5.56,
-  "gain": 1.12
+  "onset": 0.06,
+  "end": 4.593,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "mother-last-note": {
-  "onset": 0.22,
-  "end": 4.5,
-  "gain": 1.14
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "rhythm-echo": {
-  "onset": 0.1,
-  "end": 4.36,
-  "gain": 1.31
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "rhythm-pulse": {
-  "onset": 0.34,
-  "end": 4.5,
-  "gain": 1.68
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "voice-crystal": {
-  "onset": 0.16,
-  "end": 5.12,
-  "gain": 1.21
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  },
  "voice-keeper": {
-  "onset": 0.18,
-  "end": 5.12,
-  "gain": 1.07
+  "onset": 0.06,
+  "end": 4.492,
+  "gain": 1.0,
+  "ext": "wav"
  }
 }

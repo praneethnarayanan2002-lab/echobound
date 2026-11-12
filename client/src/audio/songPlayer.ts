@@ -7,6 +7,9 @@ import { songBeat, songDuration, songSeconds, type Song, type SongInstrument } f
 import { vocalUrl } from './vocals';
 import { CHOIR_VOICE, KEEPER_VOICE, LEAD_VOICE, MOTHER_VOICE, SingingVoice } from './voice';
 
+/** How far the singers sit above the band. The song is a voice with accompaniment. */
+const VOICE_LIFT = 1.25;
+
 /**
  * Plays one song from start to finish, once. With sound on, every note is scheduled on the
  * audio clock and `beat()` reads that same clock, so pictures and words stay with the music
@@ -27,6 +30,8 @@ export class SongPlayer {
   /** Recorded vocal clips, one per line that has one. */
   private orchestra: Orchestra | null = null;
   private voiceBus: Tone.Gain | null = null;
+  private voiceFader: Tone.Gain | null = null;
+  private voiceReverb: Tone.Reverb | null = null;
   private clips: Tone.Player[] = [];
   private clipGains: Tone.Gain[] = [];
   private clipFilters: Tone.Filter[] = [];
@@ -53,8 +58,16 @@ export class SongPlayer {
     if (this.stopped) return;
     this.voiceMeter = new Tone.Meter({ smoothing: 0.9 });
     this.bandMeter = new Tone.Meter({ smoothing: 0.9 });
-    // Singers share one bus into the hall, so their level can be read apart from the orchestra's.
-    const voices = new Tone.Gain(1).connect(hall);
+    // Singers share one bus with a hall of their own, sent to the game's voice level and not through
+    // the music: the singing is never dipped by thunder or lost when the band swells, and the
+    // player can turn it up or down on its own.
+    const voiceFader = new Tone.Gain(0).connect(audio.voiceBus);
+    this.voiceFader = voiceFader;
+    const voiceHall = new Tone.Reverb({ decay: 2.4, preDelay: 0.02, wet: 0.2 }).connect(voiceFader);
+    this.voiceReverb = voiceHall;
+    await voiceHall.ready;
+    if (this.stopped) return;
+    const voices = new Tone.Gain(VOICE_LIFT).connect(voiceHall);
     this.voiceBus = voices;
     voices.connect(this.voiceMeter);
 
@@ -96,10 +109,15 @@ export class SongPlayer {
 
     const t0 = Tone.now() + 0.5;
     this.startAt = t0;
-    fader.gain.setValueAtTime(0, Tone.now());
-    fader.gain.linearRampToValueAtTime(1, t0);
+    for (const f of [fader, voiceFader]) {
+      f.gain.setValueAtTime(0, Tone.now());
+      f.gain.linearRampToValueAtTime(1, t0);
+    }
     players.forEach((player, li) => {
-      if (player?.loaded) player.start(t0 + songSeconds(this.song, this.song.lines[li].startBeat));
+      // A line starts half a beat before its downbeat (the pickup). The recording's singing lands on
+      // the downbeat itself, so the clip starts early by however long it takes to begin singing.
+      const line = this.song.lines[li];
+      if (player?.loaded) player.start(Math.max(Tone.now(), t0 + songSeconds(this.song, line.startBeat + 0.5) - (line.vocal?.onset ?? 0)));
     });
     // With recorded singing there is one kind of voice only. The synthesized singers (second voice,
     // choir, the older voice) stay silent, so nothing buzzes against the recording.
@@ -118,8 +136,10 @@ export class SongPlayer {
       this.bellAt = t0 + songSeconds(this.song, this.song.answerBeat);
     }
     const end = t0 + songDuration(this.song);
-    fader.gain.setValueAtTime(1, end - 1.2);
-    fader.gain.linearRampToValueAtTime(0, end + 1.8);
+    for (const f of [fader, voiceFader]) {
+      f.gain.setValueAtTime(1, end - 1.2);
+      f.gain.linearRampToValueAtTime(0, end + 1.8);
+    }
   }
 
   private play(inst: SongInstrument, midi: number[], vowel: 'a' | 'e' | 'i' | 'o' | 'u', at: number, seconds: number, vel: number) {
@@ -160,6 +180,8 @@ export class SongPlayer {
       fader.gain.cancelScheduledValues(now);
       fader.gain.setValueAtTime(fader.gain.value, now);
       fader.gain.linearRampToValueAtTime(0, now + 0.35);
+      this.voiceFader?.gain.cancelScheduledValues(now);
+      this.voiceFader?.gain.rampTo(0, 0.35);
       for (const g of [...this.instGains, ...(this.orchestra?.gains ?? [])]) g.gain.rampTo(0, 0.35);
     }
     const release = () => {
@@ -172,6 +194,8 @@ export class SongPlayer {
       for (const f of this.clipFilters) f.dispose();
       for (const g of this.instGains) g.dispose();
       this.reverb?.dispose();
+      this.voiceReverb?.dispose();
+      this.voiceFader?.dispose();
       this.voiceMeter?.dispose();
       this.bandMeter?.dispose();
       fader?.dispose();

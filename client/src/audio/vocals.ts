@@ -16,4 +16,5 @@ export function vocalsFor(choice: 'recorded' | 'synth'): Record<string, VocalSpa
 }
 
 export const hasRecordedVocals = (): boolean => Object.keys(SPANS).some((n) => hasAsset('vocals', n));
-export const vocalUrl = (name: string): string => `/audio/vocals/${name}.mp3`;
+/** Fitted clips are WAV (exact timing, no encoder padding); a clip used as supplied is the MP3 it came as. */
+export const vocalUrl = (name: string): string => `/audio/vocals/${name}.${SPANS[name]?.ext ?? 'mp3'}`;

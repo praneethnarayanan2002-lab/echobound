@@ -82,6 +82,10 @@ export class SongStage {
   private punch = 0;
   private cam = { angle: SHOTS[0][0], y: SHOTS[0][1], roll: SHOTS[0][2], va: 0, vy: 0, vr: 0 };
   private disposed = false;
+  /** False until the pictures are loaded and the shaders built, so the first frames drawn are whole ones. */
+  private ready = false;
+  /** True while a film covers the whole stage: the stage keeps time but draws nothing. */
+  private covered = false;
 
   constructor(canvas: HTMLCanvasElement, song: Song, opts: SongStageOptions) {
     this.song = song;
@@ -159,8 +163,12 @@ export class SongStage {
       composer.addPass(new OutputPass());
       this.composer = composer;
     }
-    void this.loadBell();
-    void this.loadBackdrop();
+    // Shaders are built in the background before the first frame is drawn. Built on first use, each
+    // one would hold a frame up.
+    void Promise.all([this.loadBell(), this.loadBackdrop()])
+      .then(() => (this.disposed ? undefined : this.renderer.compileAsync(this.scene, this.camera)))
+      .catch(() => undefined)
+      .then(() => { this.ready = true; });
     this.resize();
     this.placeCamera(0);
   }
@@ -521,8 +529,12 @@ export class SongStage {
     if (!still) this.dust.rotation.y = t * 0.012;
 
     this.placeCamera(dt);
+    if (!this.ready || this.covered) return;
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
+
+  /** Stop drawing while something else fills the screen (the film of the town waking). */
+  cover(on: boolean) { this.covered = on; }
 
   dispose() {
     if (this.disposed) return;

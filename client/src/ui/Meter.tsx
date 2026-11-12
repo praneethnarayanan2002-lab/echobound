@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { stage } from '../vfx/stage';
 import { meterSparks } from '../vfx/director';
 
 /**
@@ -16,9 +15,7 @@ export function Meter({ label, value, max = 3, kind }: { label: string; value: n
       setRising(true);
       if (isFull) {
         setFull(true);
-        // The world feels it — screenshake + hitpause on a full meter
-        stage.shake(5);
-        stage.hitPause(60);
+        // A full vessel throws sparks. No shake and no held frames: both read as a stutter.
         meterSparks(kind);
       }
       const id = window.setTimeout(() => { setRising(false); setFull(false); }, isFull ? 700 : 1400);

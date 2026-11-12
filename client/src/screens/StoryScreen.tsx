@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
+import { warmBeats } from '../ui/preload';
 import { backdrop } from '../scene/backdrop';
 import { SCENES } from '../scene/scenes';
 import { MOTIFS } from '../shared/music';
@@ -51,6 +52,8 @@ export function StoryScreen({ tall }: { tall: boolean }) {
   const panelSide = tall ? 'bottom' : SCENES[scene.nodeId].panel;
 
   useEffect(() => { setPeek(false); }, [sceneKey]);
+  // The place's portraits and its memory are made ready while the player reads the arrival.
+  useEffect(() => { warmBeats(beats); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [sceneKey]);
 
   // Tell the camera which part of the screen the UI leaves clear, so the subject stays in view.
   useEffect(() => {

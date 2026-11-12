@@ -519,8 +519,30 @@ class Backdrop {
       stage.onRender((_i, time, frameMs) => this.frame(time, frameMs / 1000));
       this.ready = true;
       if (this.wanted) this.show(this.wanted, true);
+      this.warm();
     })();
     return this.loading;
+  }
+
+  /**
+   * Send every picture to the graphics card ahead of time, one at a time with a pause between.
+   * A picture is otherwise sent the first time it is drawn, and a new place draws several large
+   * ones at once: that is a visible catch in the middle of a scene change.
+   */
+  private warm() {
+    const system = (stage.app?.renderer as unknown as { texture?: { initSource?: (source: unknown) => void } } | undefined)?.texture;
+    if (!system?.initSource) return;
+    const queue: Texture[] = [...this.textures.values()];
+    for (const d of this.depths.values()) queue.push(d.texture);
+    for (const w of this.weather.values()) { if (w.storm) queue.push(w.storm); if (w.lightning) queue.push(w.lightning); }
+    queue.push(...this.tex.values());
+    const next = () => {
+      const t = queue.shift();
+      if (!t) return;
+      try { system.initSource!(t.source); } catch { /* it will be sent when first drawn instead */ }
+      window.setTimeout(next, 90);
+    };
+    window.setTimeout(next, 400);
   }
 
   show(id: SceneId, instant = false) {

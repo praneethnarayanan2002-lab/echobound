@@ -11,6 +11,7 @@ import { storm } from '../weather/storm';
 import { FxClip } from './FxClip';
 import { LastNoteTitle } from './LastNoteTitle';
 import { LyricLine } from './LyricLine';
+import { warmImages } from './preload';
 
 const PARTS: PartId[] = ['melody', 'harmony', 'rhythm', 'voice', 'bell'];
 const PLATE: Record<string, string> = { E_RESTORE: 'restore', E_REMIX: 'remix', E_QUIET: 'quiet' };
@@ -58,6 +59,9 @@ export function SongPerformance() {
     if (!song || !cue || !host.current) return;
     setSung(0); setLineIndex(-1); setJoined(0); setProgress(0); setLeaving(false); setStruck(false); setTitled(false); setMoment('silence');
     const plate = PLATE[cue.endingId] ?? 'restore';
+    // Everyone who will cut across the screen is made ready before the first line.
+    warmImages([...song.lines.map((l) => CUT_INS[l.part === 'melody' ? 'melody' : `${l.part}:${l.layer}`]).filter(Boolean).map((c) => cutInArt(c).url),
+      hasAsset('cutins', 'mother-singing') ? '/art/cutins/mother-singing.webp' : null, hasAsset('scenes', 'townsfolk') ? '/art/scene-townsfolk.webp' : null]);
     const player = new SongPlayer(song);
     // A fresh canvas for every performance: a WebGL context is not reused once it has been released.
     const canvas = document.createElement('canvas');
@@ -80,7 +84,7 @@ export function SongPerformance() {
     const starts = song.lines.flatMap((l) => l.syllables.map((s) => s.beat));
     const partOrder = PARTS.filter((p) => song.lines.some((l) => l.part === p));
     let last = performance.now(), done = false, raf = 0, timer = 0;
-    let shownSung = 0, shownLine = -1, shownJoined = 0, shownProgress = 0, shownStruck = false, shownTitled = false, shownMoment = 'silence';
+    let shownSung = 0, shownLine = -1, shownJoined = 0, shownProgress = 0, shownStruck = false, shownTitled = false, shownMoment = 'silence', coveredStage = false;
     // With the film, the townsfolk wait until its title has been written and read.
     const film = hasAsset('fx', 'town-wakes') && !settings.reducedMotion;
     const townAfter = film ? 13.5 : 7, titleAfter = 4.6;
@@ -112,12 +116,14 @@ export function SongPerformance() {
       if (pr !== shownProgress) { shownProgress = pr; setProgress(pr); }
       if (hasBell && !shownStruck && beat >= song.partBeats.bell) { shownStruck = true; setStruck(true); }
       if (song.codaBeat !== null && !shownTitled && beat >= song.codaBeat + titleAfter) { shownTitled = true; setTitled(true); }
+      // Once the film has faded in over the stage, the stage stops drawing: two full pictures at once is wasted work.
+      if (film && song.codaBeat !== null && !coveredStage && beat >= song.codaBeat + 2.4) { coveredStage = true; world?.cover(true); }
       const m = song.codaBeat !== null && beat >= song.codaBeat + townAfter ? 'town' : song.codaBeat !== null && beat >= song.codaBeat ? 'home'
         : song.motherBeat !== null && beat >= song.motherBeat ? 'mother' : song.breakBeats && beat >= song.breakBeats[0] && beat < song.breakBeats[1] ? 'storm'
         : beat >= song.lines[0].startBeat - 1.5 ? 'song' : 'silence';
       if (m !== shownMoment) {
         // The storm announces itself with thunder.
-        if (m === 'storm') { storm.strike({ close: true }); window.setTimeout(() => storm.strike({ close: true }), 2300); }
+        if (m === 'storm') storm.strike({ close: true });
         shownMoment = m; setMoment(m);
       }
       if (beat >= song.totalBeats) leave();
@@ -156,7 +162,7 @@ export function SongPerformance() {
     <div className={`song-stage ending-${song.ending} moment-${moment} ${townFilm ? 'has-town-film' : ''} ${leaving ? 'leaving' : ''} ${struck ? 'struck' : ''} ${settings.reduceFlashes ? 'no-flash' : ''}`} role="dialog" aria-modal="true" aria-label={`Your song: ${song.title}`}>
       <div ref={host} className="song-canvas-host" aria-hidden="true" />
       <div className="song-shade" aria-hidden="true" />
-      {moment === 'home' ? <FxClip name="light-rays" opacity={0.7} /> : null}
+      {moment === 'home' && !townFilm ? <FxClip name="light-rays" opacity={0.7} /> : null}
       {moment === 'storm' && <div className="song-storm" aria-hidden="true" />}
       {moment === 'storm' && <FxClip name="lightning" loop={false} />}
       <div className="song-silence" aria-hidden="true" />

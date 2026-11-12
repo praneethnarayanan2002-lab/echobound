@@ -115,39 +115,6 @@ FX = ["magic-burst", "light-rays", "gold-particles", "shockwave", "lightning", "
 FINALE_FILMS = ["bell-rings", "town-wakes", "townsfolk"]
 
 
-def wav_span(path: Path) -> dict | None:
-    """Where the singing starts and stops in a vocal clip, and a gain that evens out its loudness."""
-    import struct
-
-    import numpy as np
-    b = path.read_bytes()
-    pos, fmt, data = 12, None, None
-    while pos < len(b) - 8:
-        cid, size = b[pos:pos + 4], struct.unpack("<I", b[pos + 4:pos + 8])[0]
-        if cid == b"fmt ":
-            fmt = struct.unpack("<HHIIHH", b[pos + 8:pos + 24])
-        if cid == b"data":
-            data = b[pos + 8:pos + 8 + size]
-        pos += 8 + size + (size & 1)
-    if not fmt or data is None:
-        return None
-    _, ch, sr, _, _, bits = fmt
-    if bits == 24:
-        a = np.frombuffer(data[:len(data) // 3 * 3], dtype=np.uint8).reshape(-1, 3)
-        x = (a[:, 0].astype(np.int32) | (a[:, 1].astype(np.int32) << 8) | (a[:, 2].astype(np.int8).astype(np.int32) << 16)) / 8388608.0
-    else:
-        x = np.frombuffer(data, dtype=np.int16) / 32768.0
-    if ch > 1:
-        x = x.reshape(-1, ch).mean(axis=1)
-    hop = sr // 50
-    env = np.array([np.sqrt((x[i:i + hop] ** 2).mean()) for i in range(0, len(x) - hop, hop)])
-    loud = np.where(env > max(0.02, env.max() * 0.12))[0]
-    if not len(loud):
-        return None
-    sung = np.sqrt((x[loud[0] * hop:loud[-1] * hop] ** 2).mean())
-    return {"onset": round(loud[0] * hop / sr, 2), "end": round(loud[-1] * hop / sr, 2), "gain": round(float(min(2.2, 0.16 / max(1e-4, sung))), 2)}
-
-
 def import_optional() -> None:
     """Copy whatever optional art and sound the pack holds, and list it for the game."""
     found: dict[str, list[str]] = {k: [] for k in ("storm", "lightning", "circles", "portraits", "memory", "vocals", "cutins", "fx", "scenes", "props")}
@@ -191,16 +158,10 @@ def import_optional() -> None:
         if img.size == (2048, 2048):
             img.resize((1024, 1024), Image.LANCZOS).save(f, "WEBP", quality=90, method=6)
 
-    # Vocal clips, with where the singing sits inside each one.
-    vocals: dict[str, dict] = {}
-    aout = ROOT / "client" / "public" / "audio" / "vocals"
-    for mp3 in sorted((ART / "vocals").glob("*.mp3")):
-        aout.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(mp3, aout / mp3.name)
-        wav = mp3.with_suffix(".wav")
-        vocals[mp3.stem] = (wav_span(wav) if wav.exists() else None) or {"onset": 0.2, "end": 5.0, "gain": 1.0}
-        found["vocals"].append(mp3.stem)
-    (ROOT / "client" / "src" / "audio" / "vocals.generated.json").write_text(json.dumps(vocals, indent=1) + "\n")
+    # Vocal clips, fitted to the song's meter and evened out in loudness (see tools/vocals.py).
+    from vocals import prepare as prepare_vocals
+    vocals = prepare_vocals(ART, ROOT) if (ART / "vocals").is_dir() else {}
+    found["vocals"].extend(vocals)
     print(f"vocals     {len(vocals)} clips")
 
     fout = ROOT / "client" / "public" / "video" / "fx"
