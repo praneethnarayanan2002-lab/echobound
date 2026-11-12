@@ -142,10 +142,12 @@ export function SongPerformance() {
   const newest = joined > 0 ? song.lines.find((l) => l.part === partOrder[joined - 1]) : null;
   let counted = 0;
   const quiet = soundMode === 'quiet' || settings.muted;
+  // The film of the town waking takes the screen for the way home, unless motion is reduced.
+  const townFilm = hasAsset('fx', 'town-wakes') && !settings.reducedMotion;
   const cutIn = newest && newest.part !== 'bell' ? CUT_INS[newest.part === 'melody' ? 'melody' : `${newest.part}:${newest.layer}`] : null;
 
   return (
-    <div className={`song-stage ending-${song.ending} moment-${moment} ${leaving ? 'leaving' : ''} ${struck ? 'struck' : ''} ${settings.reduceFlashes ? 'no-flash' : ''}`} role="dialog" aria-modal="true" aria-label={`Your song: ${song.title}`}>
+    <div className={`song-stage ending-${song.ending} moment-${moment} ${townFilm ? 'has-town-film' : ''} ${leaving ? 'leaving' : ''} ${struck ? 'struck' : ''} ${settings.reduceFlashes ? 'no-flash' : ''}`} role="dialog" aria-modal="true" aria-label={`Your song: ${song.title}`}>
       <div ref={host} className="song-canvas-host" aria-hidden="true" />
       <div className="song-shade" aria-hidden="true" />
       {moment === 'home' ? <FxClip name="light-rays" opacity={0.7} /> : null}
@@ -164,7 +166,8 @@ export function SongPerformance() {
       {/* Home: the town comes out to listen. */}
       {/* Films of the finale's three great moments are used when they exist; the stage and stills otherwise. */}
       {struck && moment !== 'home' && moment !== 'town' && hasAsset('fx', 'bell-rings') && <video className="song-film" src="/video/bell-rings.mp4" autoPlay muted playsInline aria-hidden="true" />}
-      {moment === 'home' && hasAsset('fx', 'town-wakes') && <video className="song-film" src="/video/town-wakes.mp4" autoPlay muted playsInline aria-hidden="true" />}
+      {/* The town-waking film stays up, holding its last frame, while the townsfolk fade in over it. */}
+      {townFilm && (moment === 'home' || moment === 'town') && <video className="song-film" src="/video/town-wakes.mp4" autoPlay muted playsInline aria-hidden="true" />}
       {moment === 'town' && (hasAsset('fx', 'townsfolk') || hasAsset('scenes', 'townsfolk')) && (
         <div className="song-town" aria-hidden="true">
           {hasAsset('fx', 'townsfolk')

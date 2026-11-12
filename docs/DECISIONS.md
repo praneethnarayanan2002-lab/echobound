@@ -477,3 +477,12 @@ machine (no frame timing was measured after the change).
 soundtrack they proposed cannot be used); optional finale films have drop-in slots
 (`video/bell-rings.mp4`, `town-wakes.mp4`, `townsfolk.mp4`).
 
+## 2026-11-12 — One generated film in the finale
+The author approved spending 4 Higgsfield credits (of 4.46) on a single take: a 4-second
+image-to-video clip of the town waking, made from `finale-town-lit.webp` with Grok Imagine
+Video 1.5 Lite at 720p. It held the painting exactly and added a ribbon of gold light from
+the bell tower. It plays for the song's homecoming and holds its last frame under the
+townsfolk picture. Reduced motion uses the stage instead. The other four shots of the
+author's sequence are planned in `Echobound_Finale_Shots.md` and need more credits.
+**Verified:** watched at start, middle, and end, and in place in the finale.
+

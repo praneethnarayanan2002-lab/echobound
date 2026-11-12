@@ -421,7 +421,7 @@ button:disabled { cursor: not-allowed; }
 @keyframes impactTone { 0% { filter: none; } 14% { filter: invert(1) grayscale(1) contrast(2.6); } 28% { filter: none; } 40% { filter: saturate(1.7) contrast(1.25); } 100% { filter: none; } }
 .song-stage.no-flash .song-impact { display: none; }
 .song-stage.no-flash.struck .song-canvas-host { animation: none; }
-.song-last { position: absolute; left: 0; right: 0; top: 19vh; margin: 0; text-align: center; pointer-events: none; font-size: clamp(44px, 9.5vw, 132px); line-height: 1; animation: lastNote 4.4s cubic-bezier(0.2, 1, 0.3, 1) forwards; }
+.song-last { position: absolute; left: 0; right: 0; top: 19vh; margin: 0; text-align: center; pointer-events: none; font-size: clamp(44px, 9.5vw, 132px); line-height: 1; animation: lastNote 3.4s cubic-bezier(0.2, 1, 0.3, 1) forwards; }
 @keyframes lastNote { 0% { opacity: 0; transform: scale(1.6); } 16% { opacity: 1; transform: scale(1); } 76% { opacity: 1; transform: scale(1.04); } 100% { opacity: 0; transform: scale(1.1); } }
 .cut-in { position: absolute; left: -6%; right: -6%; top: 15vh; height: clamp(150px, 31vh, 300px); pointer-events: none; transform: rotate(-2.5deg); animation: cutIn 4.8s cubic-bezier(0.25, 0.8, 0.25, 1) forwards; }
 .cut-in.from-right { transform: rotate(2.5deg); --from: 110%; --to: -110%; }
@@ -486,6 +486,9 @@ button:disabled { cursor: not-allowed; }
 @keyframes motherIn { 0% { opacity: 0; transform: translateX(6vw) scale(1.04); } 100% { opacity: 1; transform: none; } }
 .song-town { position: absolute; inset: 0; pointer-events: none; animation: fadeIn 3s ease both; }
 .song-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; animation: fadeIn 1.2s ease both; }
+/* While a film has the screen, the words and labels step aside. */
+.moment-home.has-town-film .song-lyrics, .moment-home.has-town-film .song-parts, .moment-home.has-town-film .song-head { opacity: 0; }
+.moment-home.has-town-film .song-note, .moment-town .song-note { visibility: hidden; }
 .song-town-picture { position: absolute; inset: 0; background-size: cover; background-position: center; animation: memoryDrift 14s ease-out both; }
 .song-town p { position: absolute; left: 0; right: 0; bottom: 20vh; margin: 0; padding: 0 8vw; text-align: center; font-family: var(--f-display); font-style: italic; font-size: clamp(22px, 2.9vw, 40px); color: #fff3d2; text-shadow: 0 2px 14px #000, 0 0 30px rgba(10, 6, 30, 0.95); animation: arriveText 2.4s ease 1.2s both; }
 .moment-town .song-lyrics, .moment-town .song-note, .moment-town .song-head, .moment-town .song-parts { opacity: 0; }
