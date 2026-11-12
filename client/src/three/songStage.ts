@@ -51,6 +51,8 @@ export class SongStage {
   private seals: Seal[] = [];
   /** The bell lit from inside, faded in over the plain bell when the last note lands. */
   private ringing: THREE.MeshBasicMaterial[] = [];
+  /** Everything of the lit bell below this plane shows: the gold rises through the bronze from the lip to the crown. */
+  private lightLine = new THREE.Plane(new THREE.Vector3(0, -1, 0), -10);
   /** The whole town with its windows lit, shown behind everything once the song is home. */
   private townLit: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   private stormLevel = 0;
@@ -87,6 +89,7 @@ export class SongStage {
     // Painted colors are shown as painted: nothing here is relit or tone-mapped.
     r.toneMapping = THREE.NoToneMapping;
     r.setClearColor(0x07061a, 1);
+    r.localClippingEnabled = true;
     this.renderer = r;
     this.scene.fog = new THREE.FogExp2(0x0b0a24, 0.016);
     this.scene.add(this.backdropPivot);
@@ -188,7 +191,7 @@ export class SongStage {
       litTex.needsUpdate = true;
       for (const piece of [this.yoke, this.bell]) {
         const paint = piece.group.children[1] as THREE.Mesh<THREE.BufferGeometry>;
-        const mat = new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide });
+        const mat = new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 1, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [this.lightLine] });
         const mesh = new THREE.Mesh(paint.geometry, mat);
         mesh.position.z = 0.012;
         piece.group.add(mesh);
@@ -443,7 +446,13 @@ export class SongStage {
       // At the end the circles lift away upward.
       seal.group.position.y = CIRCLES[seal.part].y + home * (seal.part === 'bell' ? 0.4 : 3.5);
     }
-    for (const mat of this.ringing) mat.opacity += ((beat >= song.lastNoteBeat && song.codaBeat !== null ? 1 : 0) - mat.opacity) * Math.min(1, dt * 3);
+    // As the last line is sung the restored melody reaches the bell: gold light climbs through its
+    // engravings from the lip upward, and has filled it by the time the last note is answered.
+    if (song.motherBeat !== null && song.codaBeat !== null) {
+      const bottom = BELL.top - BELL.height - 0.1, top = BELL.top + 0.2;
+      const rise = clamp01((beat - song.motherBeat) / Math.max(1, song.answerBeat - song.motherBeat));
+      this.lightLine.constant = bottom + (top - bottom) * (beat >= song.answerBeat ? 1 : ease(rise) * 0.86);
+    }
     if (this.townLit) this.townLit.material.opacity = home;
 
     // Lantern, companion, moth.
