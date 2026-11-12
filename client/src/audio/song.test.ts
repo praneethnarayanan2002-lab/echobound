@@ -69,8 +69,8 @@ describe('the song builder', () => {
       expect(last.midi[0]).toBe(built.ending === 'remix' ? 76 : 69);
       expect(built.ritardFactor).toBe(built.ending === 'quiet' ? 1.3 : 1);
       const seconds = songDuration(built);
-      expect(seconds).toBeGreaterThan(50);
-      expect(seconds).toBeLessThan(62);
+      expect(seconds).toBeGreaterThan(40);
+      expect(seconds).toBeLessThan(52);
     }
   });
 
@@ -82,7 +82,7 @@ describe('the song builder', () => {
       expect(built.notes.filter((n) => n.beat < built.lines[1].startBeat).every((n) => n.inst === 'lead')).toBe(true);
       // The storm's two bars sit between the fourth line and the last, with no singing in them.
       const [b0, b1] = built.breakBeats!;
-      expect(b1 - b0).toBe(8);
+      expect(b1 - b0).toBe(4);
       expect(b1).toBeCloseTo(last.startBeat + 0.5);
       expect(built.notes.some((n) => n.beat >= b0 && n.beat < b1 - 0.5 && (n.inst === 'lead' || n.inst === 'second' || n.inst === 'mother'))).toBe(false);
       // The older voice joins partway through the last line, an octave under the lead.
@@ -111,6 +111,31 @@ describe('the song builder', () => {
     }
   });
 
+  it('leaves no waiting between lines', () => {
+    for (const { built } of ALL) {
+      for (let li = 1; li < built.lines.length; li++) {
+        const before = built.lines[li - 1].syllables[7], next = built.lines[li].syllables[0];
+        const storm = li === built.lines.length - 1 ? 4 : 0;
+        // The next line's first word comes as the last word of the line before ends (the storm's bar aside).
+        expect(next.beat - (before.beat + before.dur) - storm).toBeLessThanOrEqual(0.5);
+        expect(next.beat).toBeGreaterThan(before.beat);
+      }
+      // And the song itself starts within four seconds.
+      expect(songSeconds(built, built.lines[0].syllables[0].beat)).toBeLessThan(4);
+    }
+  });
+
+  it('gives a recorded line as long as its clip sings, and no longer', () => {
+    const one = ALL[0];
+    const ids = one.song.lines.map((l) => `${l.part}-${l.layer.replace(/_/g, '-')}`);
+    const short = buildSong(one.song, one.motifId, { [ids[1]]: { onset: 0.1, end: 4.3, gain: 1 } });
+    const long = buildSong(one.song, one.motifId, { [ids[1]]: { onset: 0.1, end: 5.5, gain: 1 } });
+    expect(short.lines[1].beats).toBe(7);
+    expect(long.lines[1].beats).toBe(8);
+    expect(short.lines[2].startBeat).toBeLessThan(long.lines[2].startBeat);
+    expect(short.lines[0].beats).toBe(6);   // the built-in voice's line
+  });
+
   it('lets a recorded clip set the timing of its line', () => {
     const one = ALL[0];
     const id = `melody-${one.motifId.replace(/_/g, '-')}`;
@@ -134,9 +159,9 @@ describe('the song builder', () => {
     expect(phrase.lines).toHaveLength(1);
     expect(phrase.lines[0].part).toBe('harmony');
     expect(phrase.lines[0].syllables[0].beat).toBe(0.5);
-    expect(phrase.totalBeats).toBe(10);
+    expect(phrase.totalBeats).toBe(8);
     expect(phrase.breakBeats).toBeNull();
-    expect(phrase.notes.every((n) => n.beat >= 0.5 && n.beat < 9)).toBe(true);
+    expect(phrase.notes.every((n) => n.beat >= 0.5 && n.beat < 7.5)).toBe(true);
     expect(phrase.notes.some((n) => n.part === 'harmony')).toBe(true);
   });
 

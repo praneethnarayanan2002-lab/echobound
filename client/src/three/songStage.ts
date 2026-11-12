@@ -4,9 +4,11 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { hasAsset } from '../assets';
-import { PART_COLORS, type PartId, type Song } from '../audio/song';
+import { PART_COLORS, songSeconds, type PartId, type Song } from '../audio/song';
 import { circleArt, circleDataUrl } from '../ui/circleArt';
 import bellShape from './bell.generated.json';
+import { CLAPPER_PIVOT, splitBellArtwork } from './bellArtwork';
+import { BellMotion } from './bellMotion';
 import { disposeTree, glowTexture, loadImage, paintedSprite, reliefPiece, sampleGrid, type PaintedSprite, type ReliefPiece } from './models';
 
 /**
@@ -43,6 +45,8 @@ export class SongStage {
   private bloom: UnrealBloomPass | null = null;
   private yoke: ReliefPiece | null = null;
   private bell: ReliefPiece | null = null;
+  private clapper: ReliefPiece | null = null;
+  private bellMotion = new BellMotion();
   private lantern: PaintedSprite;
   private companion: PaintedSprite | null = null;
   private moth: PaintedSprite | null = null;
@@ -59,11 +63,9 @@ export class SongStage {
   private backdrop: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   /** The painting turns most of the way with the camera, so it always fills the view but still shifts in depth. */
   private backdropPivot = new THREE.Group();
-  private dust: THREE.Points;
+  private dust: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
   private ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private groundRings: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[] = [];
-  private sparks: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
-  private sparkVel: Float32Array;
   private glow = glowTexture();
   private noteTex = [glowTexture('♪'), glowTexture('♫')];
   private song: Song;
@@ -136,7 +138,7 @@ export class SongStage {
     this.scene.add(this.dust);
 
     // The ring of light the last note sends out.
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 96), new THREE.MeshBasicMaterial({ color: ENDING_LIGHT[song.ending], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 96), new THREE.MeshBasicMaterial({ color: ENDING_LIGHT[song.ending], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = -1.9;
     this.scene.add(this.ring);
@@ -148,13 +150,6 @@ export class SongStage {
       this.groundRings.push(g);
       this.scene.add(g);
     }
-
-    const sn = opts.quality === 'low' ? 120 : 420;
-    const sGeo = new THREE.BufferGeometry();
-    sGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sn * 3), 3));
-    this.sparkVel = new Float32Array(sn * 3);
-    this.sparks = new THREE.Points(sGeo, new THREE.PointsMaterial({ map: this.glow, color: ENDING_LIGHT[song.ending], size: 0.16, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.scene.add(this.sparks);
 
     if (opts.quality !== 'low') {
       const composer = new EffectComposer(r);
@@ -174,24 +169,35 @@ export class SongStage {
   private async loadBell() {
     const [art, depth] = await Promise.all([loadImage('/art/prop_bell.webp'), loadImage('/art/prop_bell-depth.webp')]);
     if (this.disposed || !art) return;
-    const tex = new THREE.Texture(art);
+    const layers = splitBellArtwork(art);
+    // Remove the old clapper's raised depth from the bowl as well as its paint.
+    const bodyDepth = depth ? splitBellArtwork(depth).body : null;
+    const tex = new THREE.CanvasTexture(layers.body);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     const w = BELL.height * BELL.aspect;
     this.yoke = reliefPiece(tex, depth, w, BELL.height, BELL.relief, 0, BELL.split);
-    this.bell = reliefPiece(tex, depth, w, BELL.height, BELL.relief, BELL.split, 1);
+    this.bell = reliefPiece(tex, bodyDepth, w, BELL.height, BELL.relief, BELL.split, 1);
+    const clapperTex = new THREE.CanvasTexture(layers.clapper);
+    clapperTex.colorSpace = THREE.SRGBColorSpace;
+    this.clapper = reliefPiece(clapperTex, depth, w, BELL.height, BELL.relief, CLAPPER_PIVOT, 1);
+    this.clapper.group.position.set(0, BELL.height * (BELL.split - CLAPPER_PIVOT), 0.015);
+    this.bell.group.add(this.clapper.group);
     this.yoke.group.position.set(0, BELL.top, -BELL.relief * 0.55);
     this.bell.group.position.set(0, BELL.top - BELL.height * BELL.split, -BELL.relief * 0.55);
     this.scene.add(this.yoke.group, this.bell.group);
     if (bellShape.ringing) {
       const lit = await loadImage('/art/prop_bell_ringing.webp');
       if (this.disposed || !lit) return;
-      const litTex = new THREE.Texture(lit);
+      const litLayers = splitBellArtwork(lit);
+      const litTex = new THREE.CanvasTexture(litLayers.body);
       litTex.colorSpace = THREE.SRGBColorSpace;
       litTex.needsUpdate = true;
-      for (const piece of [this.yoke, this.bell]) {
+      const litClapperTex = new THREE.CanvasTexture(litLayers.clapper);
+      litClapperTex.colorSpace = THREE.SRGBColorSpace;
+      for (const piece of [this.yoke, this.bell, this.clapper]) {
         const paint = piece.group.children[1] as THREE.Mesh<THREE.BufferGeometry>;
-        const mat = new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 1, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [this.lightLine] });
+        const mat = new THREE.MeshBasicMaterial({ map: piece === this.clapper ? litClapperTex : litTex, transparent: true, opacity: 1, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [this.lightLine] });
         const mesh = new THREE.Mesh(paint.geometry, mat);
         mesh.position.z = 0.012;
         piece.group.add(mesh);
@@ -360,7 +366,7 @@ export class SongStage {
   /** A part has just joined: the bell takes its color for a moment. */
   private onJoin(part: PartId) {
     this.bellFlash = 1;
-    for (const piece of [this.yoke, this.bell]) piece?.flash.color.setHex(PART_COLORS[part]);
+    for (const piece of [this.yoke, this.bell, this.clapper]) piece?.flash.color.setHex(PART_COLORS[part]);
     this.swingVel += 0.5;
   }
 
@@ -368,14 +374,6 @@ export class SongStage {
     this.climax = 1;
     this.swingVel += 2.6;
     this.onJoin('bell');
-    const p = this.sparks.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) {
-      const a = Math.random() * Math.PI * 2, up = Math.random() * 0.9 - 0.25, s = 2 + Math.random() * 5;
-      p.setXYZ(i, Math.cos(a) * 1.2, -1.9, Math.sin(a) * 1.2);
-      this.sparkVel[i * 3] = Math.cos(a) * s; this.sparkVel[i * 3 + 1] = up * s; this.sparkVel[i * 3 + 2] = Math.sin(a) * s;
-    }
-    p.needsUpdate = true;
-    this.sparks.material.opacity = 1;
     this.ring.userData.t = 0;
   }
 
@@ -396,24 +394,29 @@ export class SongStage {
       const at = song.partBeats[part] - 0.5;
       if (this.lastBeat < at && beat >= at) this.onJoin(part);
     }
-    const hasBell = song.lines.some((l) => l.part === 'bell');
-    if (hasBell && this.lastBeat < song.lastNoteBeat && beat >= song.lastNoteBeat) this.strike();
+    const hasBell = song.lines.some((line) => line.part === 'bell');
+    // Let the music's ornamentation settle before contact, leaving the painted bell clear.
+    const fromStrike = songSeconds(song, beat) - songSeconds(song, song.answerBeat);
+    const focus = hasBell ? ease(clamp01((fromStrike + 1.1) / 1.1)) : 0;
+    const bellFrame = this.bellMotion.advance(song, beat, dt, this.bell?.group.rotation.z ?? 0, still);
+    if (bellFrame.strike) this.strike();
     this.lastBeat = beat;
 
     // The bell: a damped swing pushed by the music, hanging from where the chain meets the beam.
     this.swingVel += -this.swing * 9 * dt - this.swingVel * 0.9 * dt;
     this.swing += this.swingVel * dt;
     if (this.bell) this.bell.group.rotation.z = still ? 0 : this.swing * 0.15 + Math.sin(t * 0.9) * 0.012;
+    if (this.clapper) this.clapper.group.rotation.z = bellFrame.angle;
     this.bellFlash *= Math.max(0, 1 - dt * 1.5);
-    for (const piece of [this.yoke, this.bell]) if (piece) piece.flash.opacity = Math.min(1, this.bellFlash * 0.75 + this.climax * 0.5);
+    for (const piece of [this.yoke, this.bell, this.clapper]) if (piece) piece.flash.opacity = this.bellFlash * (0.75 - focus * 0.61);
 
     for (const r of this.ribbons) {
       const since = beat - (song.partBeats[r.part] - 0.5);
       const reveal = r.part === 'bell' ? clamp01(since / 1.2) : clamp01(since / 5);
       r.pulse *= Math.max(0, 1 - dt * 3.2);
       r.tube.geometry.setDrawRange(0, Math.floor((r.indexCount * ease(reveal)) / 36) * 36);
-      r.tube.material.opacity = reveal > 0 ? 0.5 + r.pulse * 0.5 : 0;
-      r.notes.material.opacity = reveal > 0 ? 0.8 + r.pulse * 0.2 : 0;
+      r.tube.material.opacity = reveal > 0 ? (0.5 + r.pulse * 0.5) * (1 - focus) : 0;
+      r.notes.material.opacity = reveal > 0 ? (0.8 + r.pulse * 0.2) * (1 - focus) : 0;
       r.notes.material.size = 0.46 + r.pulse * 0.24;
       const p = r.notes.geometry.attributes.position as THREE.BufferAttribute;
       const v = new THREE.Vector3();
@@ -435,7 +438,7 @@ export class SongStage {
       const joined = beat >= song.partBeats[seal.part] - 0.5;
       seal.shown += ((joined ? 1 : 0) - seal.shown) * Math.min(1, dt * 2.2);
       const ribbon = this.ribbons.find((r) => r.part === seal.part);
-      const level = seal.shown * (0.55 + (ribbon?.pulse ?? 0) * 0.3) * (1 - this.stormLevel * 0.65) * flicker * (1 - home * 0.7);
+      const level = seal.shown * (0.55 + (ribbon?.pulse ?? 0) * 0.3) * (1 - this.stormLevel * 0.65) * flicker * (1 - home * 0.7) * (1 - focus);
       seal.group.scale.setScalar(0.3 + 0.7 * ease(seal.shown) + home * 0.5);
       // Once she is singing too, every circle turns gold.
       seal.rings.forEach((ring, i) => {
@@ -496,7 +499,7 @@ export class SongStage {
       const life = Math.min(1, (g.userData.life as number) + dt * 0.9);
       g.userData.life = life;
       g.scale.setScalar(1 + life * 4.5);
-      g.material.opacity = life < 1 ? (1 - life) * 0.55 : 0;
+      g.material.opacity = life < 1 ? (1 - life) * 0.55 * (1 - focus) : 0;
     }
 
     // The last note.
@@ -504,25 +507,17 @@ export class SongStage {
     if (typeof this.ring.userData.t === 'number') {
       const rt = (this.ring.userData.t as number) + dt;
       this.ring.userData.t = rt;
-      this.ring.scale.setScalar(1 + rt * 9);
-      this.ring.material.opacity = Math.max(0, 0.9 - rt * 0.28);
-    }
-    if (this.sparks.material.opacity > 0.01) {
-      const p = this.sparks.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) {
-        this.sparkVel[i * 3 + 1] -= 1.6 * dt;
-        p.setXYZ(i, p.getX(i) + this.sparkVel[i * 3] * dt, p.getY(i) + this.sparkVel[i * 3 + 1] * dt, p.getZ(i) + this.sparkVel[i * 3 + 2] * dt);
-      }
-      p.needsUpdate = true;
-      this.sparks.material.opacity *= Math.max(0, 1 - dt * 0.5);
+      this.ring.scale.setScalar(1 + rt * 4.5);
+      this.ring.material.opacity = Math.max(0, 0.42 - rt * 0.34);
     }
     const after = hasBell && beat >= song.lastNoteBeat ? clamp01((beat - song.lastNoteBeat) / 3) : 0;
     if (this.backdrop) {
       // The town brightens when its song is whole.
-      const lift = (0.5 + after * (song.ending === 'quiet' ? 0.18 : 0.36) + this.climax * 0.3) * (1 - this.stormLevel * 0.5) * (this.stormLevel > 0.05 ? 0.8 + 0.5 * Math.max(0, flicker - 0.7) : 1);
+      const lift = (0.5 + after * (song.ending === 'quiet' ? 0.18 : 0.36) + this.climax * 0.06) * (1 - this.stormLevel * 0.5) * (this.stormLevel > 0.05 ? 0.8 + 0.5 * Math.max(0, flicker - 0.7) : 1);
       this.backdrop.material.color.setRGB(lift, lift * 0.96, lift * 1.1);
     }
-    if (this.bloom) this.bloom.strength = 0.45 + this.climax * 0.8;
+    if (this.bloom) this.bloom.strength = 0.45 - focus * 0.1 + this.climax * 0.12;
+    this.dust.material.opacity = 0.55 - focus * 0.35;
     if (!still) this.dust.rotation.y = t * 0.012;
 
     this.placeCamera(dt);

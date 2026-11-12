@@ -39,7 +39,7 @@ export function loadImage(url: string): Promise<HTMLImageElement | null> {
 }
 
 /** Read an image's red channel into a grid of 0..1 values. */
-export function sampleGrid(img: HTMLImageElement, cols: number, rows: number): Float32Array {
+export function sampleGrid(img: HTMLImageElement | HTMLCanvasElement, cols: number, rows: number): Float32Array {
   const c = document.createElement('canvas');
   c.width = cols; c.height = rows;
   const g = c.getContext('2d', { willReadFrequently: true })!;
@@ -61,7 +61,7 @@ export interface ReliefPiece {
  * in relief. The group's origin is the middle of the slice's top edge, so it can hang and swing.
  */
 export function reliefPiece(
-  texture: THREE.Texture, depth: HTMLImageElement | null, width: number, height: number, relief: number, vTop: number, vBottom: number,
+  texture: THREE.Texture, depth: HTMLImageElement | HTMLCanvasElement | null, width: number, height: number, relief: number, vTop: number, vBottom: number,
 ): ReliefPiece {
   const SX = 40, SY = Math.max(8, Math.round(72 * (vBottom - vTop)));
   const h = height * (vBottom - vTop);

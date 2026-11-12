@@ -9,8 +9,8 @@ import { SongStage } from '../three/songStage';
 import { stage } from '../vfx/stage';
 import { storm } from '../weather/storm';
 import { FxClip } from './FxClip';
+import { LastNoteTitle } from './LastNoteTitle';
 import { LyricLine } from './LyricLine';
-import { MagicCircle } from './MagicCircle';
 
 const PARTS: PartId[] = ['melody', 'harmony', 'rhythm', 'voice', 'bell'];
 const PLATE: Record<string, string> = { E_RESTORE: 'restore', E_REMIX: 'remix', E_QUIET: 'quiet' };
@@ -30,8 +30,8 @@ const cutInArt = (c: { art: string; painted?: string }) => (c.painted && hasAsse
 /**
  * The finale: the song the player wrote, performed once. It is staged to be grand, not fast:
  * the painted bell hangs in depth, each part arrives with a character panel that takes its time,
- * the words rise into place and turn gold syllable by syllable with the singing, and only the
- * last note is allowed an impact frame.
+ * the words rise into place and turn gold syllable by syllable with the singing, then make
+ * room for the bell's answer.
  * It ends on its own, or with Skip.
  */
 export function SongPerformance() {
@@ -49,12 +49,14 @@ export function SongPerformance() {
   const [progress, setProgress] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [struck, setStruck] = useState(false);
+  /** True once the town film has nearly played out: the moment its title is written. */
+  const [titled, setTitled] = useState(false);
   /** Where the song is: the silence before it, the storm's break, her voice joining, the way home, the town. */
   const [moment, setMoment] = useState<'silence' | 'song' | 'storm' | 'mother' | 'home' | 'town'>('silence');
 
   useEffect(() => {
     if (!song || !cue || !host.current) return;
-    setSung(0); setLineIndex(-1); setJoined(0); setProgress(0); setLeaving(false); setStruck(false); setMoment('silence');
+    setSung(0); setLineIndex(-1); setJoined(0); setProgress(0); setLeaving(false); setStruck(false); setTitled(false); setMoment('silence');
     const plate = PLATE[cue.endingId] ?? 'restore';
     const player = new SongPlayer(song);
     // A fresh canvas for every performance: a WebGL context is not reused once it has been released.
@@ -78,7 +80,10 @@ export function SongPerformance() {
     const starts = song.lines.flatMap((l) => l.syllables.map((s) => s.beat));
     const partOrder = PARTS.filter((p) => song.lines.some((l) => l.part === p));
     let last = performance.now(), done = false, raf = 0, timer = 0;
-    let shownSung = 0, shownLine = -1, shownJoined = 0, shownProgress = 0, shownStruck = false, shownMoment = 'silence';
+    let shownSung = 0, shownLine = -1, shownJoined = 0, shownProgress = 0, shownStruck = false, shownTitled = false, shownMoment = 'silence';
+    // With the film, the townsfolk wait until its title has been written and read.
+    const film = hasAsset('fx', 'town-wakes') && !settings.reducedMotion;
+    const townAfter = film ? 13.5 : 7, titleAfter = 4.6;
     const hasBell = song.lines.some((l) => l.part === 'bell');
     const leave = () => {
       if (done) return;
@@ -106,7 +111,8 @@ export function SongPerformance() {
       const pr = Math.round(Math.min(1, Math.max(0, beat / song.totalBeats)) * 200) / 200;
       if (pr !== shownProgress) { shownProgress = pr; setProgress(pr); }
       if (hasBell && !shownStruck && beat >= song.partBeats.bell) { shownStruck = true; setStruck(true); }
-      const m = song.codaBeat !== null && beat >= song.codaBeat + 7 ? 'town' : song.codaBeat !== null && beat >= song.codaBeat ? 'home'
+      if (song.codaBeat !== null && !shownTitled && beat >= song.codaBeat + titleAfter) { shownTitled = true; setTitled(true); }
+      const m = song.codaBeat !== null && beat >= song.codaBeat + townAfter ? 'town' : song.codaBeat !== null && beat >= song.codaBeat ? 'home'
         : song.motherBeat !== null && beat >= song.motherBeat ? 'mother' : song.breakBeats && beat >= song.breakBeats[0] && beat < song.breakBeats[1] ? 'storm'
         : beat >= song.lines[0].startBeat - 1.5 ? 'song' : 'silence';
       if (m !== shownMoment) {
@@ -153,7 +159,6 @@ export function SongPerformance() {
       {moment === 'home' ? <FxClip name="light-rays" opacity={0.7} /> : null}
       {moment === 'storm' && <div className="song-storm" aria-hidden="true" />}
       {moment === 'storm' && <FxClip name="lightning" loop={false} />}
-      {struck && <FxClip name="shockwave" loop={false} className="fx-center" />}
       <div className="song-silence" aria-hidden="true" />
       <div className="song-halftone" aria-hidden="true" />
       {/* Her voice joins: the memory opens beside the bell. */}
@@ -176,11 +181,8 @@ export function SongPerformance() {
           <p>All over Lumen, people step outside and look up.</p>
         </div>
       )}
-      {struck && <MagicCircle part="bell" className="song-seal" />}
-      {/* Speed lines are kept for the one moment that earns them: the last note. */}
-      {struck && <div className="song-speed long" aria-hidden="true" />}
-      {struck && <div className="song-impact" aria-hidden="true" />}
-      {struck && <p className="song-last gold-title" data-text="The Last Note" aria-hidden="true">The Last Note</p>}
+      {/* With the film, the title waits for the film to come to rest and is written over its last frame. */}
+      {(townFilm ? titled : struck) && moment !== 'town' && <LastNoteTitle onFilm={townFilm} />}
       {cutIn && newest && (
         <div key={`cut-${newest.part}`} className={`cut-in part-${newest.part} ${joined % 2 ? 'from-left' : 'from-right'}`} aria-hidden="true">
           <div className="cut-in-band">

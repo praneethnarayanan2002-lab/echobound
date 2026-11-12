@@ -214,7 +214,12 @@ button:disabled { cursor: not-allowed; }
 .speaker-moth .portrait.from-sprite img, .stair .portrait.from-sprite img[src*="moth"] { height: 100%; top: 10%; }
 .speaker-echo .portrait img { mix-blend-mode: screen; opacity: 0.9; }
 .portrait.small { width: 96px; height: 112px; margin: 0 14px 0 0; }
-@keyframes portraitIn { from { opacity: 0; transform: translateY(26px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes portraitIn {
+  0%   { opacity: 0; transform: translateY(32px) scale(0.9); }
+  65%  { opacity: 1; transform: translateY(-6px) scale(1.025); }
+  85%  { transform: translateY(3px) scale(0.995); }
+  100% { opacity: 1; transform: none; }
+}
 .dialogue-box { position: relative; flex: 1 1 auto; max-width: 860px; min-height: 132px; padding: 22px 30px 24px 46px; }
 .dialogue.narration .dialogue-box { padding-left: 30px; text-align: center; background: rgba(14, 11, 40, 0.86); color: #f3ecff; border: 1.5px solid rgba(190, 170, 255, 0.4); border-image: none; border-radius: 14px; }
 .dialogue-name { position: absolute; left: 34px; top: -17px; margin: 0; padding: 3px 16px 4px; border-radius: 999px; font-family: var(--f-caps); font-weight: 700; font-size: 15px; letter-spacing: 0.06em; color: #fff3d2; background: linear-gradient(180deg, #3a2d7a, #1d1650); border: 1.5px solid var(--gold-line); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); }
@@ -414,13 +419,6 @@ button:disabled { cursor: not-allowed; }
   -webkit-mask-image: radial-gradient(ellipse at center, transparent 30%, #000 72%); mask-image: radial-gradient(ellipse at center, transparent 30%, #000 72%); }
 .song-speed.long { animation: speedLong 4.2s steps(34) forwards; }
 @keyframes speedLong { 0% { opacity: 1; transform: rotate(0deg) scale(1.25); } 12% { transform: rotate(3deg) scale(1.1); } 25% { transform: rotate(-2deg) scale(1.14); } 50% { opacity: 0.7; transform: rotate(4deg) scale(1.06); } 100% { opacity: 0; transform: rotate(8deg) scale(1); } }
-/* The impact frame: two frames of white and reversed tone, as a hand-drawn hit would have. */
-.song-impact { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; animation: impactWhite 0.5s steps(1) forwards; }
-@keyframes impactWhite { 0% { opacity: 0.95; } 14% { opacity: 0; } 28% { opacity: 0.5; } 40% { opacity: 0; } 100% { opacity: 0; } }
-.song-stage.struck .song-canvas-host { animation: impactTone 0.6s steps(1) forwards; }
-@keyframes impactTone { 0% { filter: none; } 14% { filter: invert(1) grayscale(1) contrast(2.6); } 28% { filter: none; } 40% { filter: saturate(1.7) contrast(1.25); } 100% { filter: none; } }
-.song-stage.no-flash .song-impact { display: none; }
-.song-stage.no-flash.struck .song-canvas-host { animation: none; }
 .song-last { position: absolute; left: 0; right: 0; top: 19vh; margin: 0; text-align: center; pointer-events: none; font-size: clamp(44px, 9.5vw, 132px); line-height: 1; animation: lastNote 3.4s cubic-bezier(0.2, 1, 0.3, 1) forwards; }
 @keyframes lastNote { 0% { opacity: 0; transform: scale(1.6); } 16% { opacity: 1; transform: scale(1); } 76% { opacity: 1; transform: scale(1.04); } 100% { opacity: 0; transform: scale(1.1); } }
 .cut-in { position: absolute; left: -6%; right: -6%; top: 15vh; height: clamp(150px, 31vh, 300px); pointer-events: none; transform: rotate(-2.5deg); animation: cutIn 4.8s cubic-bezier(0.25, 0.8, 0.25, 1) forwards; }
@@ -483,9 +481,65 @@ button:disabled { cursor: not-allowed; }
 .song-mother { position: absolute; right: 0; top: 10vh; width: min(58vw, 900px); pointer-events: none; animation: motherIn 2.6s ease both; }
 .song-mother img { width: 100%; display: block; filter: drop-shadow(0 0 28px rgba(255, 226, 170, 0.9)) drop-shadow(0 0 70px rgba(255, 200, 120, 0.55)) sepia(0.12) brightness(1.08); -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 34%); mask-image: linear-gradient(90deg, transparent 0%, #000 34%); }
 .song-mother p { position: absolute; right: 5%; bottom: -1.9em; margin: 0; font-family: var(--f-display); font-style: italic; font-size: clamp(18px, 2.2vw, 30px); color: #fff2d0; text-shadow: 0 2px 12px #000, 0 0 22px rgba(255, 200, 120, 0.8); }
+/* Let the bell answer on its own while the portrait's entrance finishes naturally. */
+.song-mother img, .song-mother p { transition: opacity 0.7s ease; }
+.song-stage.struck .song-mother img, .song-stage.struck .song-mother p { opacity: 0; }
 @keyframes motherIn { 0% { opacity: 0; transform: translateX(6vw) scale(1.04); } 100% { opacity: 1; transform: none; } }
 .song-town { position: absolute; inset: 0; pointer-events: none; animation: fadeIn 3s ease both; }
 .song-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; animation: fadeIn 1.2s ease both; }
+/* "The Last Note" over the film's last frame, arriving like something dreamed: a ribbon of light
+   writes it and stays as its flourish, stars wake, music rises from the letters, stardust falls.
+   Everything moves by transform and opacity only. */
+.last-note { position: absolute; inset: 0; pointer-events: none; animation: lastNoteLeave 6s ease forwards; }
+@keyframes lastNoteLeave { 0%, 86% { opacity: 1; } 100% { opacity: 0; } }
+.last-note-dream { position: absolute; left: 50%; top: 46%; width: 120vmin; height: 62vmin; translate: -50% -50%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(255, 226, 160, 0.34) 0%, rgba(190, 150, 255, 0.2) 38%, rgba(60, 30, 120, 0) 70%); animation: dreamBloom 6s ease-out both; }
+@keyframes dreamBloom { 0% { opacity: 0; scale: 0.6; } 30% { opacity: 1; } 100% { opacity: 0.85; scale: 1.12; } }
+/* Four-point stars, like the one in the game's title. */
+.last-note-stars i { position: absolute; width: 22px; height: 22px; margin: -11px; background: radial-gradient(circle, #ffffff 0%, #fff3c4 40%, #ffd47a 100%); opacity: 0; scale: var(--s);
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); animation: starWake 2.1s ease-in-out infinite both; }
+.last-note-stars i:nth-child(3n) { animation-name: starWakeTurn; }
+@keyframes starWake { 0% { opacity: 0; transform: scale(0); } 35% { opacity: 1; transform: scale(1.25); } 60% { opacity: 0.55; transform: scale(0.8); } 80% { opacity: 1; transform: scale(1.05); } 100% { opacity: 0; transform: scale(0.3); } }
+@keyframes starWakeTurn { 0% { opacity: 0; transform: scale(0) rotate(0deg); } 40% { opacity: 1; transform: scale(1.3) rotate(45deg); } 100% { opacity: 0; transform: scale(0.2) rotate(90deg); } }
+.last-note-ribbon { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.last-note-ribbon path.core, .last-note-ribbon path.glow { fill: none; stroke: url(#ribbon-gold); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.last-note-ribbon .core { stroke-width: 7; }
+.last-note-ribbon .glow { stroke-width: 30; opacity: 0.3; }
+.last-note-ribbon .ribbon-flight { animation: ribbonDraw 1.25s cubic-bezier(0.5, 0, 0.3, 1) forwards, ribbonFade 0.9s ease 1.5s forwards; }
+.last-note-ribbon .ribbon-flourish { animation: ribbonDraw 0.95s cubic-bezier(0.3, 0, 0.2, 1) 1.2s forwards; }
+.last-note-ribbon .ribbon-head { animation: headFade 0.5s ease 2.15s forwards; }
+@keyframes ribbonDraw { to { stroke-dashoffset: 0; } }
+@keyframes ribbonFade { to { opacity: 0; } }
+@keyframes headFade { to { opacity: 0; } }
+/* Once written, the title floats, as if resting on the sound. */
+.last-note-float { position: absolute; inset: 0; animation: titleFloat 3.2s ease-in-out 1.6s infinite alternate; }
+@keyframes titleFloat { from { transform: translateY(0); } to { transform: translateY(-1.1vh); } }
+.last-note-words { position: absolute; left: 0; right: 0; top: 50%; margin: 0; transform: translateY(-78%); text-align: center; font-size: clamp(46px, 9.6vw, 150px); line-height: 1; }
+.last-note-words .lyric-word { margin: 0 0.14em; }
+.last-note-words .lyric-word.small { font-size: 0.5em; vertical-align: 0.62em; margin-right: 0.05em; }
+/* Each letter is struck as the ribbon passes it: a flare, an overshoot, then still. */
+.last-note-words .ltr { opacity: 0; animation: ltrStruck 0.8s cubic-bezier(0.2, 1.5, 0.3, 1) both; animation-delay: calc(0.95s + var(--i) * 85ms); }
+.last-note-words .ltr::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 55%, rgba(120, 60, 0, 0.14) 100%), url(/art/ui_gold.webp) center / 96px 144px; -webkit-background-clip: text; background-clip: text; }
+@keyframes ltrStruck {
+  0% { opacity: 0; transform: translate3d(0.5em, 0.35em, -500px) rotateY(-70deg) scale(0.3); text-shadow: 0 0 0.6em #fff3c4, 0 0 1.4em #ffc861; }
+  45% { opacity: 1; text-shadow: 0 0 0.5em #fff3c4, 0 0 1.2em #ffc861; }
+  100% { opacity: 1; transform: none; }
+}
+/* A glint that runs along the finished words. */
+.last-note-glint { position: absolute; left: 12%; right: 12%; top: -12%; bottom: -12%; pointer-events: none; mix-blend-mode: screen; opacity: 0;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 42%, rgba(255, 250, 225, 0.85) 50%, rgba(255, 255, 255, 0) 58%); background-size: 260% 100%; -webkit-mask-image: linear-gradient(180deg, transparent 8%, #000 36%, #000 64%, transparent 92%); mask-image: linear-gradient(180deg, transparent 8%, #000 36%, #000 64%, transparent 92%); animation: glintRun 1.2s ease 2.3s both; }
+@keyframes glintRun { 0% { opacity: 0; background-position: 120% 0; } 15%, 80% { opacity: 1; } 100% { opacity: 0; background-position: -40% 0; } }
+/* Music rising out of the letters, each note on its own wandering way up. */
+.last-note-notes { position: absolute; left: 0; right: 0; top: 44%; height: 0; font-size: clamp(22px, 3.4vw, 50px); }
+.last-note-notes i { position: absolute; font-style: normal; color: #fff1c4; text-shadow: 0 0 0.3em #ffc861, 0 0 0.8em rgba(255, 190, 90, 0.8); opacity: 0; animation: noteRise 2.7s ease-out 2 both; }
+.last-note-notes i:nth-child(odd) { color: #f3e2ff; text-shadow: 0 0 0.3em #c9a2ff, 0 0 0.8em rgba(170, 120, 255, 0.8); }
+@keyframes noteRise { 0% { opacity: 0; transform: translate(0, 0.6em) rotate(0deg) scale(0.5); } 18% { opacity: 1; transform: translate(calc(var(--drift) * 0.2), -1.4em) rotate(calc(var(--turn) * 0.3)) scale(1.1); } 60% { opacity: 0.9; } 100% { opacity: 0; transform: translate(var(--drift), -22vh) rotate(var(--turn)) scale(0.85); } }
+/* Stardust falling from the words. */
+.last-note-dust { position: absolute; left: 0; right: 0; top: 52%; height: 0; }
+.last-note-dust i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fff6d6; box-shadow: 0 0 6px 2px rgba(255, 214, 130, 0.9); opacity: 0; animation: dustFall 2.4s ease-in 2 both; }
+.last-note-dust i:nth-child(4n) { width: 3px; height: 3px; background: #efe0ff; box-shadow: 0 0 6px 2px rgba(190, 150, 255, 0.9); }
+@keyframes dustFall { 0% { opacity: 0; transform: translate(0, 0) scale(0.4); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--sway), var(--fall)) scale(1); } }
+
 /* While a film has the screen, the words and labels step aside. */
 .moment-home.has-town-film .song-lyrics, .moment-home.has-town-film .song-parts, .moment-home.has-town-film .song-head { opacity: 0; }
 .moment-home.has-town-film .song-note, .moment-town .song-note { visibility: hidden; }
@@ -571,11 +625,23 @@ button:disabled { cursor: not-allowed; }
 .meter-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.4); }
 .meter-rising { animation: meterFlare 1.3s ease-out; }
 @keyframes meterFlare { 0% { box-shadow: 0 0 0 0 var(--liquid); } 25% { box-shadow: 0 0 34px 8px var(--liquid); transform: scale(1.08); } 100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); transform: scale(1); } }
+.meter-full { animation: meterFull 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.5) both; }
+@keyframes meterFull {
+  0%  { transform: scale(1); }
+  35% { transform: scale(1.14) translateY(-3px); box-shadow: 0 0 44px 12px var(--liquid); }
+  65% { transform: scale(0.97) translateY(1px); }
+  100%{ transform: scale(1); }
+}
 .feedback {
   position: absolute; z-index: 5; top: 76px; left: 50%; translate: -50% 0; margin: 0; max-width: min(720px, calc(100% - 32px)); padding: 8px 20px; border-radius: 999px;
   font-size: 17px; font-weight: 500; text-align: center; color: #eafff7;
   background: linear-gradient(100deg, rgba(20, 90, 80, 0.92), rgba(70, 50, 150, 0.92)); background-size: 220% 100%; border: 1.5px solid rgba(160, 255, 220, 0.7);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 26px rgba(120, 230, 195, 0.55); animation: feedbackSweep 2.4s ease-out both; pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 26px rgba(120, 230, 195, 0.55);
+  animation: feedbackPop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.55) both, feedbackSweep 2.4s ease-out both; pointer-events: none;
+}
+@keyframes feedbackPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.86); }
+  to   { opacity: 1; transform: none; }
 }
 @keyframes feedbackSweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
@@ -595,16 +661,21 @@ button:disabled { cursor: not-allowed; }
 .motif-line i { margin-left: auto; }
 .prose { font-size: 19.5px; line-height: 1.58; margin: 0 0 8px; cursor: default; text-wrap: pretty; }
 .word { opacity: 0; }
-.word-in { animation: wordGlow 0.9s ease-out both; }
-@keyframes wordGlow {
-  0% { opacity: 0; filter: blur(5px); color: #c47a08; text-shadow: 0 0 14px #ffc24d, 0 0 26px #ffb43e; }
-  35% { opacity: 1; filter: blur(0); color: #a8640a; text-shadow: 0 0 10px #ffd27a; }
-  100% { opacity: 1; color: inherit; text-shadow: none; }
+.word-in { animation: wordSettle 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes wordSettle {
+  from { opacity: 0; transform: translateY(5px); filter: blur(2px); }
+  to   { opacity: 1; transform: none; filter: none; }
 }
+/* Legacy glow kept for prose-done reset, but wordGlow is replaced by wordSettle above */
 .prose-done .word { opacity: 1; animation: none; }
 .atmosphere { font-style: italic; color: #8a5210; margin: 0 0 14px; font-size: 17.5px; animation: atmIn 1.5s ease-out both; }
 @keyframes atmIn { from { opacity: 0; letter-spacing: 0.08em; filter: blur(3px); } }
 .forming { font-style: italic; margin: 10px 0 0; text-align: center; color: var(--ink-soft); animation: glowPulse 1s ease-in-out infinite alternate; }
+@keyframes choiceArrive {
+  from { opacity: 0; transform: translateX(-18px) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+
 .choices { display: grid; gap: 12px; }
 .choices-2 { grid-template-columns: repeat(2, 1fr); }
 .choices-3 { grid-template-columns: repeat(3, 1fr); }
@@ -615,6 +686,8 @@ button:disabled { cursor: not-allowed; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 0 0 3px rgba(255, 255, 255, 0.28), 0 5px 14px rgba(40, 20, 80, 0.35);
   transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.5), box-shadow 0.2s ease, filter 0.2s ease;
   --c-1: #fffaf0; --c-2: #f2dfb4; --c-edge: #7a5a2a; --c-ink: #3a2a10; --c-glow: rgba(255, 190, 90, 0.8);
+  animation: choiceArrive 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+  animation-delay: calc(var(--choice-i, 0) * 85ms + 100ms);
 }
 .choice-resonance { --c-1: #d2f7e6; --c-2: #86dcb6; --c-edge: #1f6b55; --c-ink: #0c3a30; --c-glow: rgba(110, 240, 200, 0.9); }
 .choice-trust { --c-1: #e6dcff; --c-2: #b9a0f6; --c-edge: #4a2f8f; --c-ink: #241456; --c-glow: rgba(190, 160, 255, 0.95); }
@@ -634,6 +707,15 @@ button:disabled { cursor: not-allowed; }
 .choice-effect { font-family: var(--f-caps); font-weight: 700; font-size: 13.2px; letter-spacing: 0.03em; text-transform: uppercase; padding: 3px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.6); border: 1.5px solid var(--c-edge); white-space: nowrap; }
 .choice-key { font: 600 11px ui-monospace, Menlo, monospace; border: 1.5px solid var(--c-edge); border-radius: 5px; padding: 1px 6px; opacity: 0.6; }
 .choice-locked { filter: grayscale(0.75) brightness(0.92); border-style: dashed; cursor: not-allowed; }
+.choice-locked::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; overflow: hidden;
+  background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,0.1) 50%, transparent 62%);
+  background-size: 220% 100%; animation: lockedShimmer 3.6s ease-in-out infinite;
+}
+@keyframes lockedShimmer {
+  0%, 100% { background-position: 160% 0; }
+  50%       { background-position: -60% 0; }
+}
 .choice-locked .choice-hint { font-weight: 500; opacity: 1; }
 .ending-actions { margin-top: 12px; }
 .status-bar { display: flex; gap: 20px; justify-content: center; padding: 7px 12px 8px; font-size: 13px; font-style: italic; color: #d9cff5; text-shadow: 0 1px 4px #000; }

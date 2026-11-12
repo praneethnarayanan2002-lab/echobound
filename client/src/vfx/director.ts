@@ -65,8 +65,8 @@ export function choiceColor(c: ChoiceView): number {
   return c.trustDelta ? LILAC : c.resonanceDelta ? MINT : GOLD;
 }
 
-/** Sparks from the end of a score vessel when it fills. */
-function meterSparks(kind: 'trust' | 'resonance') {
+/** Sparks from the end of a score vessel when it fills. Called by Meter.tsx on full fill too. */
+export function meterSparks(kind: 'trust' | 'resonance') {
   const el = document.querySelector<HTMLElement>(`[data-meter="${kind}"] .meter-liquid`);
   if (!el) return;
   const r = el.getBoundingClientRect();
@@ -439,11 +439,24 @@ export function installDirector() {
       });
     }
     if (close) backdrop.energy = Math.max(backdrop.energy, 0.5);
+    // The moth flinches on a close strike — it's a living creature, it startles
+    if (close && moth.mode !== 'hidden' && !stage.calm) {
+      moth.vx += (Math.random() - 0.5) * 200;
+      moth.vy -= 100 + Math.random() * 60;
+      dustPuff(moth.x, moth.y, LILAC, 10, 28);
+    }
     void at;
   };
 
   stage.onStep((dt) => step(dt));
-  stage.onRender(() => { ambient.energy = audio.loudness(); });
+  stage.onRender(() => {
+    ambient.energy = audio.loudness();
+    // Bloom breathes with the music — quiet feels intimate, loud feels massive
+    if (stage.bloom && stage.tier !== 'low') {
+      const loud = audio.loudness();
+      stage.bloom.bloomScale = 0.6 + loud * 0.55;
+    }
+  });
   audio.notes.on(onNote);
 
   gameEvents.on((e) => {

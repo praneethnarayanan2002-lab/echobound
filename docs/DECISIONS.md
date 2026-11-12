@@ -486,3 +486,21 @@ townsfolk picture. Reduced motion uses the stage instead. The other four shots o
 author's sequence are planned in `Echobound_Finale_Shots.md` and need more credits.
 **Verified:** watched at start, middle, and end, and in place in the finale.
 
+
+## 2026-11-12 — Tighter finale, and the title written over the film
+The author found the waits between sung lines too long and asked for "The Last Note" to
+arrive at the end of the town-waking film, with a starry, musical, dreamlike animation.
+- **Timing.** The opening silence is 5 beats, a line is 6 beats with the built-in voice and
+  6 to 8 with a recording (as long as its clip sings), and the storm's break is one bar. The
+  next line starts as the last word of the line before ends. A finished song runs 40 to 52 s.
+- **Title.** With the film, the title waits until the film is coming to rest (4.6 beats into
+  the way home). A ribbon of gold light flies in from the bell tower, each letter is struck
+  as it passes, the ribbon stays as a flourish, stars twinkle, notes of music rise and
+  stardust falls. It holds about six seconds, then the townsfolk follow. Transform and
+  opacity only. Without the film (reduced motion) the plain title shows on the last note.
+- **Also in this commit, made outside this session:** the bell's clapper is cut from the
+  painted bell and swings on its own (`three/bellArtwork.ts`, `three/bellMotion.ts`), the
+  impact frame and speed lines on the last note are gone, and choices, meters, portraits and
+  prose have small arrival animations.
+**Verified:** 46 unit tests, the full pytest suite with browser playthroughs, and the title
+seen in place over the film's last frame. Not verified by ear.

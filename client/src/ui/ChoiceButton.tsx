@@ -21,6 +21,7 @@ export function ChoiceButton({ choice, index, disabled, onChoose }: {
       aria-disabled={choice.locked || disabled}
       aria-describedby={descId}
       data-choice={choice.id}
+      style={{ '--choice-i': index } as React.CSSProperties}
       onPointerEnter={(e) => {
         if (choice.locked || disabled) return;
         const r = e.currentTarget.getBoundingClientRect();

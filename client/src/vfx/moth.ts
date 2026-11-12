@@ -21,7 +21,7 @@ class Moth {
   private frames: { up: Texture; down: Texture; glide: Texture } | null = null;
   mode: MothMode = 'hidden';
   x = -100; y = -100;
-  private vx = 0; private vy = 0;
+  vx = 0; vy = 0;
   private target = { x: 0, y: 0 };
   private home: (() => { x: number; y: number }) | null = null;
   private lastPointer = 0;
@@ -116,8 +116,12 @@ class Moth {
         const tex = stage.calm ? this.frames.glide : beat === 0 ? this.frames.up : this.frames.down;
         if (this.body.texture !== tex) this.body.texture = tex;
       }
+      // Squash & stretch: compress on fast direction change, elongate on fast upward movement
+      const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+      const squashX = speed > 120 ? 0.82 : speed > 60 ? 0.92 : 1.0;
+      const squashY = speed > 120 ? 1.14 : speed > 60 ? 1.06 : 1.0;
       this.body.position.set(this.x, this.y);
-      this.body.scale.set(this.bodyScale * dir, this.bodyScale);
+      this.body.scale.set(this.bodyScale * dir * squashX, this.bodyScale * squashY);
       this.body.rotation = Math.max(-0.4, Math.min(0.4, this.vx * 0.0015)) + Math.sin(time * 2.1) * 0.06;
       this.body.alpha = this.mode === 'bright' ? Math.min(1, this.level * 1.4) : 0;
       this.body.visible = this.body.alpha > 0.01;
