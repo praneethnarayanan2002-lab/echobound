@@ -14,10 +14,12 @@ import { PauseOverlay } from '../ui/PauseOverlay';
 import { Prose } from '../ui/Prose';
 import { SoundPanel } from '../ui/SoundPanel';
 
-/** Drifting light and mist for each place: [clip, strength]. */
+/**
+ * Drifting motes for a few places: [clip, strength]. Kept sparse and faint. Fog and light rays
+ * are not laid over scenes: blended as light they lifted the whole picture and washed it out.
+ */
 const AIR: Record<string, [string, number][]> = {
-  S0: [['fog', 0.4]], S1: [['fog', 0.28], ['gold-particles', 0.45]], S2: [['fog', 0.42]], S3: [['light-rays', 0.3], ['gold-particles', 0.35]],
-  S4: [['embers', 0.6], ['fog', 0.22]], E_RESTORE: [['gold-particles', 0.6], ['light-rays', 0.35]], E_REMIX: [['gold-particles', 0.6]], E_QUIET: [['light-rays', 0.4]],
+  S1: [['gold-particles', 0.22]], S4: [['embers', 0.3]], E_RESTORE: [['gold-particles', 0.3]], E_REMIX: [['gold-particles', 0.3]],
 };
 
 export function StoryScreen({ tall }: { tall: boolean }) {

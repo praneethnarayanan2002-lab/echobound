@@ -19,7 +19,14 @@ const MONTAGES: Record<string, Omit<MontageCue, 'onCovered'>> = {
 /** Where the player is inside a place: arriving, talking, remembering, or at the choice. */
 export type Beat = 'arrive' | 'talk' | 'memory' | 'choose';
 /** A line just added to the song, shown and sung once before the journey moves on. */
-export interface CeremonyCue { song: SongView; line: SongLine; motifId: MotifId; onDone: () => void }
+export interface CeremonyCue {
+  song: SongView; line: SongLine; motifId: MotifId;
+  /** Footage of the journey to play behind the line, when this journey has some. */
+  film: Omit<MontageCue, 'onCovered'> | null;
+  /** Called once the film covers the screen, so the scene can change behind it. */
+  onCovered: () => void;
+  onDone: () => void;
+}
 /** The low point on the stair. `onCovered` fires once the screen is dark, so the scene can change behind it. */
 export interface StairCue { stair: Stair; motifId: MotifId; onCovered: () => void }
 /** A finished song and where it was finished, ready to be performed. */
@@ -242,17 +249,27 @@ export const useGame = create<GameStore>((set, get) => ({
       });
       await new Promise((r) => setTimeout(r, get().settings.reducedMotion ? 250 : (CONSEQUENCE_BY_CHOICE[choice.id] ?? CONSEQUENCE_MS)));
       if (get().view?.runId !== view.runId) return; // the run was reset during the beat
-      // Some journeys between places are shown as a few seconds of film. The scene changes underneath it.
-      const cue = MONTAGES[`${from}>${next.state.currentNode}`];
-      if (cue && !get().settings.reducedMotion) {
-        await new Promise<void>((covered) => set({ montage: { ...cue, onCovered: covered } }));
-        if (get().view?.runId !== view.runId) return;
-      }
-      // A choice that adds to the song is marked there and then: the line is written and sung once.
-      const earned = next.song.lines.length > view.song.lines.length && !next.scene.isEnding ? next.song.lines[next.song.lines.length - 1] : null;
+      // Arriving in the next place: the scene changes, once, wherever in this sequence that falls.
+      let entered = false;
+      const enter = () => {
+        if (entered || get().view?.runId !== view.runId) return;
+        entered = true;
+        set({ view: next, pending: false, songPending: next.scene.isEnding, beat: next.scene.beats && !next.scene.isEnding ? 'arrive' : 'choose' });
+        gameEvents.emit({ type: 'scene-enter', nodeId: next.state.currentNode, from, view: next, resumed: false });
+      };
+      // A choice that adds to the song is marked there and then: its line is written and sung once.
+      // Leaving the station counts too: that is where the first line, the melody, is taken up.
+      const added = next.song.lines.length > view.song.lines.length ? next.song.lines[next.song.lines.length - 1] : from === 'S0' ? next.song.lines[0] : null;
+      const earned = added && !next.scene.isEnding ? added : null;
+      // Some journeys between places are shown as a few seconds of film. Where a line was earned,
+      // the line and its circle are written over that film, and the scene changes underneath it.
+      const film = get().settings.reducedMotion ? null : MONTAGES[`${from}>${next.state.currentNode}`] ?? null;
       if (earned) {
-        await new Promise<void>((done) => set({ ceremony: { song: next.song, line: earned, motifId: next.state.motifId, onDone: done } }));
+        await new Promise<void>((done) => set({ ceremony: { song: { ...next.song, lines: next.song.lines.slice(0, next.song.lines.indexOf(earned) + 1) }, line: earned, motifId: next.state.motifId, film, onCovered: enter, onDone: done } }));
         set({ ceremony: null });
+        if (get().view?.runId !== view.runId) return;
+      } else if (film) {
+        await new Promise<void>((covered) => set({ montage: { ...film, onCovered: covered } }));
         if (get().view?.runId !== view.runId) return;
       }
       // On the climb to the bell the storm takes the tune. The scene changes while the screen is dark.
@@ -261,9 +278,8 @@ export const useGame = create<GameStore>((set, get) => ({
         await new Promise<void>((covered) => set({ stair: { stair, motifId: next.state.motifId, onCovered: covered } }));
         if (get().view?.runId !== view.runId) return;
       }
-      set({ view: next, pending: false, songPending: next.scene.isEnding, beat: next.scene.beats && !next.scene.isEnding ? 'arrive' : 'choose' });
+      enter();
       if (earned && !stair) playMusicFor(next);
-      gameEvents.emit({ type: 'scene-enter', nodeId: next.state.currentNode, from, view: next, resumed: false });
       if (next.scene.isEnding) {
         // The painted finale has its moment; then the town's song is performed.
         window.setTimeout(() => {

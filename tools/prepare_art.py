@@ -111,6 +111,8 @@ EXTRA_SCENES = {"stair": "scene-stair", "town-lit": "finale-town-lit", "townsfol
 PARTS = ["melody", "harmony", "rhythm", "voice", "bell"]
 # Effect clips on black, blended as light. The rain clips are not used: the game's own rain sits inside the scene.
 FX = ["magic-burst", "light-rays", "gold-particles", "shockwave", "lightning", "fog", "embers"]
+# Optional finale films, a few seconds each, shown at their moment in the song in place of a still picture.
+FINALE_FILMS = ["bell-rings", "town-wakes", "townsfolk"]
 
 
 def wav_span(path: Path) -> dict | None:
@@ -212,6 +214,12 @@ def import_optional() -> None:
     if memory_film.exists():
         shutil.copyfile(memory_film, ROOT / "client" / "public" / "video" / "memory-mother.mp4")
         found["fx"].append("memory-mother")
+    # Short finale films, if they have been made: the bell ringing, the town waking, people coming outside.
+    for name in FINALE_FILMS:
+        src = ART / "video" / f"{name}.mp4"
+        if src.exists():
+            shutil.copyfile(src, ROOT / "client" / "public" / "video" / f"{name}.mp4")
+            found["fx"].append(name)
     for name in ("bell", "bell-ringing"):
         if (ART / "props" / f"{name}.webp").exists():
             found["props"].append(name)
@@ -321,6 +329,28 @@ def main() -> None:
     title = Image.open(ART / "echobound-title.png").convert("RGBA")
     title = title.crop(title.getbbox())
     save(title.resize((1600, round(1600 * title.size[1] / title.size[0])), Image.LANCZOS), "title", quality=92)
+
+    # The title's own gold, as a tile: the lettering in the game is filled with it, so sung words,
+    # banners, and the title all share one surface. Cut from the widest solid stroke of the logo
+    # and mirrored so it repeats without a seam.
+    import numpy as np
+    solid = np.asarray(title.getchannel("A")) > 250
+    best, where = 0, (0, 0)
+    for y in range(0, solid.shape[0] - 96, 8):
+        for x in range(0, solid.shape[1] - 64, 8):
+            if solid[y:y + 96, x:x + 64].all():
+                # Prefer the patch with the most room around it, so the edge shading of the stroke is avoided.
+                room = int(solid[max(0, y - 12):y + 108, max(0, x - 12):x + 76].sum())
+                if room > best:
+                    best, where = room, (x, y)
+    if best:
+        x, y = where
+        patch = title.crop((x, y, x + 64, y + 96)).convert("RGB")
+        tile = Image.new("RGB", (128, 192))
+        tile.paste(patch, (0, 0))
+        tile.paste(patch.transpose(Image.FLIP_LEFT_RIGHT), (64, 0))
+        tile.paste(tile.crop((0, 0, 128, 96)).transpose(Image.FLIP_TOP_BOTTOM), (0, 96))
+        save(tile, "ui_gold", quality=92)
 
     # The opening film is copied as it is. Montage footage is cut down to the seconds used.
     vout = ROOT / "client" / "public" / "video"

@@ -218,8 +218,9 @@ class PlateLayer {
       this.overlay.addChild(halo);
       this.overlay.addChild(c);
     }
-    this.box.addChild(this.actorLayer);
+    // Live glows are laid on the painting and under the figures: light falls behind people, never across them.
     this.box.addChild(this.lights);
+    this.box.addChild(this.actorLayer);
 
     if (this.cfg.hideTitle) {
       // The cover's painted title sits in the upper left. Endings reuse that plate, so the
@@ -373,7 +374,7 @@ class PlateLayer {
       this.stormSprite.visible = this.stormSprite.alpha > 0.005;
     }
     if (this.strikeSprite) {
-      this.strikeSprite.alpha = Math.min(1, strike * 1.5);
+      this.strikeSprite.alpha = Math.min(0.6, strike * 1.1);
       this.strikeSprite.visible = strike > 0.01;
     }
   }
@@ -388,9 +389,10 @@ class PlateLayer {
     }
     for (const l of this.lightSprites) {
       const f = 0.78 + 0.22 * Math.sin(time * l.speed + l.phase) * Math.sin(time * l.speed * 0.37 + l.phase * 2.1);
-      l.sprite.alpha = Math.min(1, l.base * f * level * (1 + energy * 0.9));
+      // A gentle lift on what is already painted bright. Kept low so the painting stays the painting.
+      l.sprite.alpha = Math.min(0.42, l.base * 0.5 * f * level * (1 + energy * 0.3));
     }
-    for (const sh of this.shafts) sh.sprite.alpha = (0.1 + 0.05 * Math.sin(time * 0.5 + sh.phase)) * Math.min(1.6, level) * (1 + energy * 0.5);
+    for (const sh of this.shafts) sh.sprite.alpha = (0.05 + 0.025 * Math.sin(time * 0.5 + sh.phase)) * Math.min(1.2, level) * (1 + energy * 0.2);
   }
 
   destroy() {
@@ -686,9 +688,9 @@ class Backdrop {
     // A scene with its own storm painting is already dark and lit for a strike: lay much less on top.
     const painted = !!this.current?.hasStormPlate;
     const storm = 1 - this.stormDim * (painted ? 0.12 : 0.42);
-    const flash = 1 + this.flash * (painted ? 0.35 : 0.9);
+    const flash = 1 + this.flash * (painted ? 0.12 : 0.45);
     const warm = this.warmth * 0.06;
-    const rc = this.recolor, lift = 1 + this.swell * 0.06;
+    const rc = this.recolor, lift = 1 + this.swell * 0.025;
     this.filter.matrix = gradeMatrix({
       r: (g.r + warm) * (1 + this.flash * 0.05) * rc.r, g: (g.g + warm * 0.4) * rc.g, b: g.b * (1 + this.flash * 0.2) * rc.b,
       sat: g.sat * (1 - this.flash * 0.35), bright: g.bright * storm * flash * lift,

@@ -93,7 +93,7 @@ class VfxStage {
       this.atlas = buildAtlas();
       this.glow = new ParticlePool(this.atlas, capacity);
       this.fx.addChild(this.glow.container);
-      this.bloom = new AdvancedBloomFilter({ threshold: 0.35, bloomScale: 1.1, brightness: 1.0, blur: 6, quality: 4 });
+      this.bloom = new AdvancedBloomFilter({ threshold: 0.45, bloomScale: 0.7, brightness: 1.0, blur: 6, quality: 4 });
       this.fx.filters = [this.bloom];
       // A filter area equal to the screen avoids recomputing bounds for thousands of particles.
       this.fx.filterArea = app.screen;

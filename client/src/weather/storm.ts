@@ -192,11 +192,13 @@ class StormDirector {
     if (this.softGlow > this.softTarget * 0.9) this.softTarget = 0;
     this.shadow *= Math.max(0, 1 - dt * 3);
     // Capped well below full white: the relight brightens, it never blanks the screen.
-    backdrop.flash = Math.min(0.75, this.glow * 0.72 + this.softGlow);
+    backdrop.flash = Math.min(0.5, this.glow * 0.5 + this.softGlow * 0.7);
     backdrop.stormDim = Math.min(1, I * 0.62 + (lit > 0 ? 0 : this.shadow));
     backdrop.stormAmount = I;
     // Where the storm is painted into the scene, the loose cloud layer steps back.
-    clouds.thin = backdrop.current?.hasStormPlate ? 0.3 : 1;
+    // The loose cloud layer drifted across the paintings and hid them. Where the storm is painted
+    // into the scene it is not drawn at all; elsewhere it is kept faint and high.
+    clouds.thin = backdrop.current?.hasStormPlate ? 0 : 0.45;
 
     // Wet surfaces: ripples and glistening highlights where the rain lands.
     if (cfg.wet.length && amount > 0.01) {

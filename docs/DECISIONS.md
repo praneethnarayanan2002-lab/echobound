@@ -444,3 +444,36 @@ not exist, so their sprites stand in.
 **Debt:** a listening and mix pass; a bell-chamber memory painting; the rain effect clips
 are unused because the game's own rain sits inside the scene.
 
+## 2026-11-12 — Epic music, title-style lettering, clearer pictures, less jitter
+A round of direct feedback from the author after playing.
+- **Music.** The finale felt thin once recorded vocals replaced the doubled tune. An orchestra
+  was added (strings, harp, timpani, cymbal swell; `client/src/audio/orchestra.ts`) and the
+  song now grows line by line, rolls into the last note, answers it with everything at once,
+  and plays the motif home as a four-bar theme.
+- **Voice.** The author heard noise. With recorded singing, no synthesized singer is laid over
+  it; the pitch-shifted mother clip was dropped; recordings are filtered and never boosted
+  far; the built-in voice is rounded off lower.
+- **Lettering.** The heavy outlined lyric style, then a script face, were both rejected. Sung
+  lines, the song's name, and "The Last Note" now use the title's own look: bold small
+  capitals faced with gold cut from the logo (`ui_gold.webp`, made by `prepare_art.py`).
+  Letters fly in from depth and lift forward as they are sung, with transforms only.
+- **The line over the journey.** A line's ceremony now plays over the running footage where
+  a journey has some, and leaving the station marks the melody line too.
+- **Memories** open outward from the lantern through a circle and a ring of light.
+- **Finale pace.** Camera glides instead of snapping; cut-in panels last longer; speed lines
+  only on the last note.
+- **Clear pictures.** The loose cloud layer is not drawn where a storm is painted; glows sit
+  behind figures; lightning relight, bloom, and light glows were cut back; fog and light-ray
+  clips were removed from scenes because, blended as light, they washed the picture out.
+- **Jitter.** No filters on things that move or turn; films play at their own speed and hold
+  their last frame; fewer blended video layers; the scene stops drawing under a memory.
+**Verified:** 164 pytest and 39 vitest cases pass. Seen in a browser: the memory opening, the
+line ceremony over both pieces of footage in the new lettering, and the finale at the last
+note. With sound on, the song read: voice alone first, orchestra rising from about -39 dB to
+-19 dB by the fourth line, near silence in the storm, and the fullest level at the end.
+**Not verified:** how any of it sounds; whether the jitter the author saw is gone on their
+machine (no frame timing was measured after the change).
+**Open:** real background music (the author must supply or license a track; a film
+soundtrack they proposed cannot be used); optional finale films have drop-in slots
+(`video/bell-rings.mp4`, `town-wakes.mp4`, `townsfolk.mp4`).
+

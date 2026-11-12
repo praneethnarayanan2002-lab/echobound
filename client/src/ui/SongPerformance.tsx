@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { hasAsset } from '../assets';
 import { audio } from '../audio/engine';
 import { PART_NAMES, buildSong, type PartId } from '../audio/song';
@@ -9,6 +9,7 @@ import { SongStage } from '../three/songStage';
 import { stage } from '../vfx/stage';
 import { storm } from '../weather/storm';
 import { FxClip } from './FxClip';
+import { LyricLine } from './LyricLine';
 import { MagicCircle } from './MagicCircle';
 
 const PARTS: PartId[] = ['melody', 'harmony', 'rhythm', 'voice', 'bell'];
@@ -27,9 +28,10 @@ const CUT_INS: Record<string, { art: string; name: string; painted?: string }> =
 const cutInArt = (c: { art: string; painted?: string }) => (c.painted && hasAsset('cutins', c.painted) ? { url: `/art/cutins/${c.painted}.webp`, wide: true } : { url: `/art/${c.art}.webp`, wide: false });
 
 /**
- * The finale: the song the player wrote, performed once, staged like an anime set piece. The
- * painted bell hangs in depth, each part arrives with a character cut-in, the words slam in and
- * light up syllable by syllable with the singing, and the last note lands on an impact frame.
+ * The finale: the song the player wrote, performed once. It is staged to be grand, not fast:
+ * the painted bell hangs in depth, each part arrives with a character panel that takes its time,
+ * the words rise into place and turn gold syllable by syllable with the singing, and only the
+ * last note is allowed an impact frame.
  * It ends on its own, or with Skip.
  */
 export function SongPerformance() {
@@ -146,8 +148,7 @@ export function SongPerformance() {
     <div className={`song-stage ending-${song.ending} moment-${moment} ${leaving ? 'leaving' : ''} ${struck ? 'struck' : ''} ${settings.reduceFlashes ? 'no-flash' : ''}`} role="dialog" aria-modal="true" aria-label={`Your song: ${song.title}`}>
       <div ref={host} className="song-canvas-host" aria-hidden="true" />
       <div className="song-shade" aria-hidden="true" />
-      <FxClip name="gold-particles" opacity={0.75} />
-      {moment === 'home' || moment === 'town' ? <FxClip name="light-rays" opacity={0.8} /> : null}
+      {moment === 'home' ? <FxClip name="light-rays" opacity={0.7} /> : null}
       {moment === 'storm' && <div className="song-storm" aria-hidden="true" />}
       {moment === 'storm' && <FxClip name="lightning" loop={false} />}
       {struck && <FxClip name="shockwave" loop={false} className="fx-center" />}
@@ -161,18 +162,22 @@ export function SongPerformance() {
         </div>
       )}
       {/* Home: the town comes out to listen. */}
-      {moment === 'town' && hasAsset('scenes', 'townsfolk') && (
+      {/* Films of the finale's three great moments are used when they exist; the stage and stills otherwise. */}
+      {struck && moment !== 'home' && moment !== 'town' && hasAsset('fx', 'bell-rings') && <video className="song-film" src="/video/bell-rings.mp4" autoPlay muted playsInline aria-hidden="true" />}
+      {moment === 'home' && hasAsset('fx', 'town-wakes') && <video className="song-film" src="/video/town-wakes.mp4" autoPlay muted playsInline aria-hidden="true" />}
+      {moment === 'town' && (hasAsset('fx', 'townsfolk') || hasAsset('scenes', 'townsfolk')) && (
         <div className="song-town" aria-hidden="true">
-          <div className="song-town-picture" style={{ backgroundImage: 'url(/art/scene-townsfolk.webp)' }} />
+          {hasAsset('fx', 'townsfolk')
+            ? <video className="song-film" src="/video/townsfolk.mp4" autoPlay muted playsInline />
+            : <div className="song-town-picture" style={{ backgroundImage: 'url(/art/scene-townsfolk.webp)' }} />}
           <p>All over Lumen, people step outside and look up.</p>
         </div>
       )}
       {struck && <MagicCircle part="bell" className="song-seal" />}
-      {/* A burst of speed lines on every new line, and a long one on the last note. */}
-      {lineIndex >= 0 && <div key={`burst-${lineIndex}`} className="song-speed burst" aria-hidden="true" />}
+      {/* Speed lines are kept for the one moment that earns them: the last note. */}
       {struck && <div className="song-speed long" aria-hidden="true" />}
       {struck && <div className="song-impact" aria-hidden="true" />}
-      {struck && <p className="song-last" aria-hidden="true"><span>The</span> Last Note</p>}
+      {struck && <p className="song-last gold-title" data-text="The Last Note" aria-hidden="true">The Last Note</p>}
       {cutIn && newest && (
         <div key={`cut-${newest.part}`} className={`cut-in part-${newest.part} ${joined % 2 ? 'from-left' : 'from-right'}`} aria-hidden="true">
           <div className="cut-in-band">
@@ -185,7 +190,7 @@ export function SongPerformance() {
 
       <header className="song-head">
         <p className="song-kicker">The song you wrote in Lumen</p>
-        <h2 className={`song-title ${lineIndex >= 0 ? 'small' : ''}`}>{song.title}</h2>
+        <h2 className={`song-title gold-title ${lineIndex >= 0 ? 'small' : ''}`} data-text={song.title}>{song.title}</h2>
         {quiet && <p className="song-quiet">Quiet mode: the song is shown, not played.</p>}
       </header>
 
@@ -205,9 +210,7 @@ export function SongPerformance() {
           const state = li === lineIndex ? 'now' : li === lineIndex - 1 ? 'before' : li < lineIndex ? 'gone' : 'ahead';
           return (
             <p key={li} className={`song-line line-${state} part-${line.part}`} aria-hidden={state !== 'now'}>
-              {line.syllables.map((s, k) => (
-                <Fragment key={k}>{s.wordStart && k > 0 ? ' ' : ''}<span className={`syl ${base + k < sung ? 'sung' : ''} ${base + k === sung - 1 ? 'latest' : ''}`}>{s.text}</span></Fragment>
-              ))}
+              <LyricLine syllables={line.syllables} sung={Math.max(0, sung - base)} />
             </p>
           );
         })}

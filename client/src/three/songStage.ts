@@ -14,14 +14,14 @@ import { disposeTree, glowTexture, loadImage, paintedSprite, reliefPiece, sample
  * is lifted from the bell-tower art and hung in relief with an ink line around it, the
  * lantern and crystal are their painted selves, and the ending's scene stands behind in
  * relief. Each part of the song is a ribbon of notes climbing around the bell. The camera
- * snaps to a new angle for every line, the way an anime cuts, and pulls back on the last note.
+ * glides to a new place for every line, unhurried, and pulls back on the last note.
  *
  * Driven entirely by the song's beat, so it holds still when the music does.
  */
 const PARTS: PartId[] = ['melody', 'harmony', 'rhythm', 'voice', 'bell'];
 const ENDING_LIGHT = { restore: 0xffc266, remix: 0x5df0b0, quiet: 0xcdbcff } as const;
 /** Where the camera stands for the opening and then for each of the five lines. Radians around the bell, and height. */
-const SHOTS: [number, number, number][] = [[-0.32, -1.5, 0.05], [-0.2, -0.8, -0.04], [0.2, -0.3, 0.045], [-0.1, 0.5, -0.05], [0.32, 0.1, 0.04], [0, 0.7, 0]];
+const SHOTS: [number, number, number][] = [[-0.3, -1.5, 0.02], [-0.2, -0.9, -0.015], [0.16, -0.4, 0.015], [-0.08, 0.3, -0.015], [0.26, 0.1, 0.012], [0, 0.7, 0]];
 /** The bell painting: size on stage, how far it stands out, and where the chain meets the beam. */
 const BELL = { height: 4.9, aspect: bellShape.aspect, relief: 0.95, split: bellShape.split, top: 2.75 };
 /** The tower of circles: each part's height around the bell and its radius. The great seal lies on the floor. */
@@ -318,20 +318,20 @@ export class SongStage {
     this.townLit?.scale.copy(this.backdrop.scale);
   }
 
-  /** Spring the camera toward the current line's shot. Each new line is a cut with a little overshoot. */
+  /** Ease the camera toward the current line's shot: a slow, weighty glide that takes a couple of seconds to settle. */
   private placeCamera(dt: number) {
     const lineNow = this.song.lines.filter((l) => this.lastBeat >= l.startBeat).length;
     const [ta, ty, tr] = this.opts.still ? [0, 0, 0] : this.climax > 0.25 ? SHOTS[5] : SHOTS[Math.min(4, lineNow)];
     const c = this.cam;
     if (this.opts.still || dt === 0) { if (this.opts.still) { c.angle = ta; c.y = ty; c.roll = tr; } }
     else {
-      const k = 46, d = 9.5;
+      const k = 3.2, d = 3.4;
       c.va += ((ta - c.angle) * k - c.va * d) * dt; c.angle += c.va * dt;
       c.vy += ((ty - c.y) * k - c.vy * d) * dt; c.y += c.vy * dt;
       c.vr += ((tr - c.roll) * k - c.vr * d) * dt; c.roll += c.vr * dt;
     }
-    const drift = this.opts.still ? 0 : Math.sin(this.time * 0.3) * 0.02;
-    const radius = 9.4 - this.punch * 0.35 + this.climax * 2.2;
+    const drift = this.opts.still ? 0 : Math.sin(this.time * 0.17) * 0.06;
+    const radius = 9.4 - this.punch * 0.1 + this.climax * 2.2;
     this.camera.position.set(Math.sin(c.angle + drift) * radius, c.y, Math.cos(c.angle + drift) * radius);
     this.camera.lookAt(0, -1.25 + c.y * 0.12, 0);
     this.camera.rotateZ(c.roll);

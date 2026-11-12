@@ -16,7 +16,7 @@ import { MOTIFS, SECONDS_PER_BEAT, type MotifId } from '../shared/music';
  */
 export type PartId = 'melody' | 'harmony' | 'rhythm' | 'voice' | 'bell';
 export type Vowel = 'a' | 'e' | 'i' | 'o' | 'u';
-export type SongInstrument = 'bell' | 'pad' | 'pulse' | 'lead' | 'second' | 'choir' | 'mother';
+export type SongInstrument = 'bell' | 'pad' | 'pulse' | 'lead' | 'second' | 'choir' | 'mother' | 'strings' | 'harp' | 'timpani' | 'swell';
 /** Where the singing sits inside a recorded clip, in seconds, and its level. */
 export interface VocalSpan { onset: number; end: number; gain: number }
 
@@ -49,8 +49,10 @@ export interface Song {
   notes: SongNote[];
   /** The beat each part joins on. */
   partBeats: Record<PartId, number>;
-  /** The beat of the last note, where the bell lands. */
+  /** The beat of the last note, sung alone. */
   lastNoteBeat: number;
+  /** The beat the bell and everyone answer it on. Equal to the last note until the song is finished. */
+  answerBeat: number;
   totalBeats: number;
   /** The two bars where the storm pushes back, or null when the song is not finished. */
   breakBeats: [number, number] | null;
@@ -66,9 +68,9 @@ export const PART_COLORS: Record<PartId, number> = { melody: 0xffc45a, harmony: 
 export const PART_NAMES: Record<PartId, string> = { melody: 'Melody', harmony: 'Harmony', rhythm: 'Rhythm', voice: 'Voice', bell: 'Last note' };
 
 /** The breath of silence before the first line. */
-const INTRO_BEATS = 6;
+const INTRO_BEATS = 8;
 const BREAK_BEATS = 8;
-const CODA_BEATS = 12;
+const CODA_BEATS = 16;
 const LINE_BEATS = 8;
 /** One note per syllable: unstressed pickups on the off-beat, stresses on a lilting three-beat step. */
 const SYLLABLE_OFFSETS = [-0.5, 0, 1, 1.5, 2.5, 3, 4, 4.5];
@@ -94,6 +96,10 @@ const CHORDS: number[][][] = [
 ];
 const FINAL_CHORD = { restore: [57, 64, 69, 72], remix: [60, 64, 67, 72], quiet: [57, 64, 69] };
 const FINAL_NOTE = { restore: 69, remix: 76, quiet: 69 };
+/** The harp's figure through a chord, in eighth notes: [chord tone, octave shift]. Up and back down. */
+const HARP_RUN: [number, number][] = [[0, 0], [1, 0], [2, 0], [0, 12], [1, 12], [2, 12], [1, 12], [2, 0]];
+/** A harp run straight up the scale, for the great arrivals. */
+const RISE = [57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84];
 
 const KNOWN_VOWELS: Record<string, Vowel> = {
   a: 'a', the: 'a', my: 'a', i: 'a', by: 'a', and: 'a', up: 'a', night: 'a', lights: 'a', bright: 'a', climb: 'a', one: 'a',
@@ -180,12 +186,14 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
         dur = k === 7 ? Math.max(1, Math.round(span * (1.7 / 8.7) * 4) / 4) : 0.5;
       } else if (isLast && k === 7 && finished) dur = 3;
       const vowel = vowelOf(s.text);
+      // The very last syllable is the last note: one voice, and nothing else begins with it.
+      const solo = isLast && finished && k === 7;
       sung.push({ text: s.text, beat, dur, wordStart: s.wordStart, vowel });
       notes.push({ beat, dur, midi: [midi], vel: (strong ? 0.6 : 0.42) * (soft ? 0.7 : 1), inst: 'lead', part: 'melody', vowel, line: li, syllable: k, tune: true });
       // The bell doubles the stresses quietly, so the tune is always clear.
-      if (strong && !alone) notes.push({ beat, dur: 1, midi: [li === 3 ? midi : up(midi)], vel: soft ? 0.2 : 0.3, inst: 'bell', part: 'melody', line: li, tune: true });
+      if (strong && !alone && !solo) notes.push({ beat, dur: 1, midi: [li === 3 ? midi : up(midi)], vel: soft ? 0.2 : 0.3, inst: 'bell', part: 'melody', line: li, tune: true });
 
-      if (has('voice', li) && li >= 3) {
+      if (has('voice', li) && li >= 3 && !solo) {
         if (layerOf('voice') === 'keeper') {
           // The keeper sings the same words a third below, an octave down.
           notes.push({ beat, dur, midi: [step(midi, -2) - 12], vel: (strong ? 0.5 : 0.36) * (soft ? 0.7 : 1), inst: 'second', part: 'voice', vowel, line: li, syllable: k, tune: true });
@@ -195,7 +203,7 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
         }
       }
       // On the last line an older voice sings with the traveler, an octave beneath, from the middle of the line.
-      if (isLast && finished && k >= 4) notes.push({ beat, dur, midi: [midi - 12], vel: soft ? 0.34 : 0.46, inst: 'mother', part: 'bell', vowel, line: li, syllable: k, tune: true });
+      if (isLast && finished && k >= 4 && !solo) notes.push({ beat, dur, midi: [midi - 12], vel: soft ? 0.34 : 0.46, inst: 'mother', part: 'bell', vowel, line: li, syllable: k, tune: true });
       if (has('rhythm', li) && li >= 2 && layerOf('rhythm') === 'echo' && strong && !(isLast && k === 7)) {
         // The bridge answers each stress three quarters of a beat later, softer and higher.
         notes.push({ beat: beat + 0.75, dur: 0.5, midi: [up(midi)], vel: 0.26, inst: 'bell', part: 'rhythm' });
@@ -210,6 +218,18 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
       // The last bar of the last line is left open: the last note is sung into silence.
       if (isLast && finished && bar === 1) continue;
       const chord = CHORDS[Math.min(li, 4)][bar];
+      if (li >= 1) {
+        // The song grows line by line: a harp runs through each chord and the strings swell under it.
+        const grow = soft ? 0.6 : 1;
+        HARP_RUN.forEach(([tone, octave], k) => notes.push({ beat: B + k * 0.5, dur: 1, midi: [chord[tone] + octave], vel: (0.2 + li * 0.035) * grow, inst: 'harp', part: 'harmony' }));
+        notes.push({ beat: B, dur: 3.9, midi: [chord[0] - 12, chord[0], chord[1], chord[2]], vel: (0.14 + li * 0.075) * grow, inst: 'strings', part: 'harmony' });
+        if (li >= 3 && !soft) notes.push({ beat: B, dur: 2, midi: [chord[0] - 24], vel: 0.42 + (li - 3) * 0.14, inst: 'timpani', part: 'rhythm' });
+        if (isLast && finished && !soft) {
+          // The last line climbs: the strings rise a step on every beat.
+          [69, 72, 74, 76].forEach((m, k) => notes.push({ beat: B + k, dur: 1.1, midi: [m, m + 12], vel: 0.3 + k * 0.05, inst: 'strings', part: 'bell' }));
+          notes.push({ beat: B + 2, dur: 2, midi: [chord[0] - 24], vel: 0.5, inst: 'timpani', part: 'rhythm' });
+        }
+      }
       // Melody bed: before the harmony arrives, a single low root keeps the line grounded.
       if (!has('harmony', li)) {
         notes.push({ beat: B, dur: 3.5, midi: [chord[0]], vel: 0.26, inst: 'pad', part: 'melody' });
@@ -233,46 +253,83 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
   });
 
   let codaBeat: number | null = null, motherBeat: number | null = null;
+  let answerBeat = lastNoteBeat;
   let totalBeats = lineStart(lastLine) + LINE_BEATS + 4;
   if (finished && breakBeats) {
     const chord = FINAL_CHORD[ending];
     const [b0] = breakBeats;
-    // The storm's two bars: the music falls to a low drone and an uneven heartbeat.
+    // The storm's two bars: a low drone, strings shivering on it, an uneven heartbeat, distant drums.
     notes.push({ beat: b0, dur: 7.5, midi: [45, 52], vel: 0.22, inst: 'pad', part: 'melody' });
+    for (let k = 0; k < 15; k++) notes.push({ beat: b0 + k * 0.5, dur: 0.4, midi: k % 2 ? [45, 57] : [45, 52], vel: 0.14 + (k / 15) * 0.16, inst: 'strings', part: 'melody' });
     for (const o of [0, 1.5, 2, 4.5, 5, 6.5]) notes.push({ beat: b0 + o, dur: 0.5, midi: [45], vel: 0.3 + (o % 2) * 0.12, inst: 'pulse', part: 'melody' });
+    for (const [o, v] of [[0, 0.5], [3, 0.34], [4.5, 0.42], [6, 0.5], [7, 0.58]] as const) notes.push({ beat: b0 + o, dur: 1.5, midi: [33], vel: v, inst: 'timpani', part: 'melody' });
     notes.push({ beat: b0 + 2.5, dur: 1.5, midi: [motif[3] - 12], vel: 0.18, inst: 'bell', part: 'melody' });
     notes.push({ beat: b0 + 5.5, dur: 1.5, midi: [motif[2] - 12], vel: 0.16, inst: 'bell', part: 'melody' });
+    if (!quiet) notes.push({ beat: b0 + 4.5, dur: 3.5, midi: [45], vel: 0.5, inst: 'swell', part: 'melody' });
     motherBeat = lines[lastLine].syllables[4]?.beat ?? lineStart(lastLine) + 2.5;
 
-    // The last note is answered: the bell, and everything that has joined, on the ending's chord.
-    const answer = lastNoteBeat + (lines[lastLine].vocal ? lines[lastLine].syllables[7].dur : 1);
-    notes.push({ beat: answer, dur: 6, midi: [chord[0] - 12, chord[0]], vel: quiet ? 0.3 : 0.6, inst: 'bell', part: 'bell' });
-    if (!quiet) notes.push({ beat: answer, dur: 6, midi: chord.map(up), vel: 0.4, inst: 'choir', part: 'bell', vowel: 'a' });
-
-    // Home: the motif twice through with every part that was earned.
-    codaBeat = Math.ceil(answer + 3);
-    const C = codaBeat;
-    const loud = quiet ? 0.6 : 1;
-    for (let rep = 0; rep < 2; rep++) {
-      motif.forEach((m, i) => notes.push({ beat: C + rep * 4 + i, dur: 1, midi: [rep === 1 && !quiet ? up(m) : m], vel: 0.46 * loud, inst: 'bell', part: 'bell' }));
-      const bed = rep === 0 ? CHORDS[0][0] : CHORDS[0][1];
-      notes.push({ beat: C + rep * 4, dur: 3.75, midi: has('harmony', lastLine) && layerOf('harmony') === 'moth' ? [bed[1] + 12, bed[2] + 12] : bed, vel: 0.36 * loud, inst: 'pad', part: 'harmony' });
-      if (has('rhythm', lastLine) && !quiet) for (const [o, v] of [[0, 0.55], [1.5, 0.34], [3, 0.42]] as const) notes.push({ beat: C + rep * 4 + o, dur: 0.5, midi: [45], vel: v, inst: 'pulse', part: 'rhythm' });
+    // Into the last note: a drum roll and a rising shimmer, cut off the moment it is sung.
+    if (!quiet) {
+      for (let k = 0; k < 8; k++) notes.push({ beat: lastNoteBeat - 2 + k * 0.25, dur: 0.25, midi: [33], vel: 0.18 + k * 0.055, inst: 'timpani', part: 'bell' });
+      notes.push({ beat: lastNoteBeat - 3.5, dur: 3.4, midi: [45], vel: 0.6, inst: 'swell', part: 'bell' });
     }
-    notes.push({ beat: C + 8, dur: 4, midi: chord.slice(0, 3), vel: 0.4 * loud, inst: 'pad', part: 'harmony' });
-    notes.push({ beat: C + 8, dur: 4, midi: [chord[0] - 12, chord[0], up(chord[0])], vel: 0.5 * loud, inst: 'bell', part: 'bell' });
-    if (!quiet) notes.push({ beat: C + 8, dur: 4, midi: chord.map(up), vel: 0.36, inst: 'choir', part: 'bell', vowel: 'a' });
-    if (ending === 'remix') [0, 0.5, 1, 1.5].forEach((o, i) => notes.push({ beat: C + 8 + o, dur: 0.5, midi: [[72, 76, 79, 84][i]], vel: 0.3, inst: 'bell', part: 'bell' }));
-    totalBeats = C + CODA_BEATS + 3;
+
+    // The last note is answered by everything at once: the bell, strings across four octaves, choir, drums, a harp running up.
+    answerBeat = lastNoteBeat + (lines[lastLine].vocal ? lines[lastLine].syllables[7].dur : 1.5);
+    const A = answerBeat, big = quiet ? 0.5 : 1;
+    notes.push({ beat: A, dur: 6, midi: [chord[0] - 12, chord[0]], vel: 0.6 * big, inst: 'bell', part: 'bell' });
+    notes.push({ beat: A, dur: 5.5, midi: [chord[0] - 24, chord[0] - 12, chord[0], chord[1], chord[2], up(chord[0]), up(chord[1])], vel: 0.6 * big, inst: 'strings', part: 'bell' });
+    if (!quiet) {
+      notes.push({ beat: A, dur: 5.5, midi: chord.map(up), vel: 0.5, inst: 'choir', part: 'bell', vowel: 'a' });
+      notes.push({ beat: A, dur: 3, midi: [chord[0] - 24], vel: 0.6, inst: 'timpani', part: 'bell' });
+      notes.push({ beat: A + 2, dur: 3, midi: [chord[0] - 24], vel: 0.42, inst: 'timpani', part: 'bell' });
+    }
+    RISE.forEach((m, k) => notes.push({ beat: A + k * 0.25, dur: 1.2, midi: [m], vel: (0.22 + k * 0.012) * big, inst: 'harp', part: 'bell' }));
+
+    // Home: the motif as a full theme, twice, then lifted an octave, then one long chord.
+    codaBeat = Math.ceil(A + 4);
+    const C = codaBeat;
+    const loud = quiet ? 0.5 : 1;
+    const beds = [CHORDS[0][0], CHORDS[0][1], CHORDS[2][0], chord.slice(0, 3)];
+    for (let bar = 0; bar < 3; bar++) {
+      const B = C + bar * 4, bed = beds[bar], lift = bar === 2 && !quiet;
+      // The theme: bell and strings together, the strings an octave under.
+      motif.forEach((m, i) => {
+        const note = lift ? up(m) : m;
+        notes.push({ beat: B + i, dur: 1, midi: [note], vel: (0.44 + bar * 0.05) * loud, inst: 'bell', part: 'bell' });
+        notes.push({ beat: B + i, dur: 1.05, midi: [note - 12, note], vel: (0.4 + bar * 0.07) * loud, inst: 'strings', part: 'bell' });
+      });
+      HARP_RUN.forEach(([tone, octave], k) => notes.push({ beat: B + k * 0.5, dur: 1, midi: [bed[tone] + octave], vel: 0.3 * loud, inst: 'harp', part: 'harmony' }));
+      notes.push({ beat: B, dur: 3.9, midi: [bed[0] - 12, bed[0], bed[1], bed[2]], vel: (0.34 + bar * 0.05) * loud, inst: 'strings', part: 'harmony' });
+      if (!quiet) {
+        notes.push({ beat: B, dur: 3.9, midi: [bed[1] + 12, bed[2] + 12], vel: 0.34 + bar * 0.04, inst: 'choir', part: 'voice', vowel: bar === 2 ? 'a' : 'o' });
+        notes.push({ beat: B, dur: 2, midi: [bed[0] - 24], vel: 0.5 + bar * 0.06, inst: 'timpani', part: 'rhythm' });
+        notes.push({ beat: B + 2.5, dur: 1.5, midi: [bed[0] - 24], vel: 0.34, inst: 'timpani', part: 'rhythm' });
+        if (has('rhythm', lastLine)) for (const [o, v] of [[0, 0.5], [1.5, 0.32], [3, 0.4]] as const) notes.push({ beat: B + o, dur: 0.5, midi: [45], vel: v, inst: 'pulse', part: 'rhythm' });
+      }
+    }
+    if (!quiet) notes.push({ beat: C + 8.5, dur: 3.4, midi: [45], vel: 0.7, inst: 'swell', part: 'bell' });
+    // The last chord, held: everything, and the bell tolling through it.
+    const F = C + 12;
+    notes.push({ beat: F, dur: 7, midi: [chord[0] - 24, chord[0] - 12, chord[0], chord[1], chord[2], up(chord[0]), up(chord[1]), up(chord[2])], vel: 0.66 * loud, inst: 'strings', part: 'bell' });
+    notes.push({ beat: F, dur: 7, midi: [chord[0] - 12, chord[0], up(chord[0])], vel: 0.58 * loud, inst: 'bell', part: 'bell' });
+    notes.push({ beat: F + 2, dur: 5, midi: [chord[0] - 12, chord[0]], vel: 0.4 * loud, inst: 'bell', part: 'bell' });
+    RISE.forEach((m, k) => notes.push({ beat: F + k * 0.25, dur: 1.4, midi: [m], vel: (0.24 + k * 0.012) * loud, inst: 'harp', part: 'bell' }));
+    if (!quiet) {
+      notes.push({ beat: F, dur: 7, midi: chord.map(up), vel: 0.5, inst: 'choir', part: 'bell', vowel: 'a' });
+      notes.push({ beat: F, dur: 4, midi: [chord[0] - 24], vel: 0.7, inst: 'timpani', part: 'bell' });
+    }
+    if (ending === 'remix') [0, 0.5, 1, 1.5].forEach((o, i) => notes.push({ beat: F + 3 + o, dur: 0.5, midi: [[72, 76, 79, 84][i]], vel: 0.3, inst: 'bell', part: 'bell' }));
+    totalBeats = C + CODA_BEATS + 6;
   }
 
   const partBeats: Record<PartId, number> = {
     melody: lineStart(0), harmony: lineStart(1), rhythm: lineStart(2), voice: lineStart(3),
-    bell: finished ? lastNoteBeat + 0.5 : lineStart(4) + SYLLABLE_OFFSETS[7],
+    bell: finished ? answerBeat : lineStart(4) + SYLLABLE_OFFSETS[7],
   };
   notes.sort((x, y) => x.beat - y.beat);
-  return { title: input.title, motifId, ending, lines, notes, partBeats, lastNoteBeat, totalBeats, breakBeats, motherBeat, codaBeat,
-    ritardFrom: quiet && codaBeat ? codaBeat + 4 : totalBeats, ritardFactor: quiet ? 1.3 : 1 };
+  return { title: input.title, motifId, ending, lines, notes, partBeats, lastNoteBeat, answerBeat, totalBeats, breakBeats, motherBeat, codaBeat,
+    ritardFrom: quiet && codaBeat ? codaBeat + 8 : totalBeats, ritardFactor: quiet ? 1.3 : 1 };
 }
 
 /**
@@ -285,7 +342,7 @@ export function buildPhrase(input: SongIn, motifId: MotifId, vocals: Record<stri
   const from = last.startBeat, shift = from - 0.5;
   const notes = whole.notes.filter((n) => n.beat >= from && n.beat < from + LINE_BEATS + 0.5).map((n) => ({ ...n, beat: n.beat - shift, line: n.line === undefined ? undefined : 0 }));
   const line: SungLine = { ...last, startBeat: 0.5, syllables: last.syllables.map((s) => ({ ...s, beat: s.beat - shift })) };
-  return { ...whole, lines: [line], notes, partBeats: { melody: 0, harmony: 0, rhythm: 0, voice: 0, bell: 0 }, lastNoteBeat: line.syllables[7].beat, totalBeats: LINE_BEATS + 2, breakBeats: null, motherBeat: null, codaBeat: null, ritardFrom: LINE_BEATS + 2, ritardFactor: 1 };
+  return { ...whole, lines: [line], notes, partBeats: { melody: 0, harmony: 0, rhythm: 0, voice: 0, bell: 0 }, lastNoteBeat: line.syllables[7].beat, answerBeat: line.syllables[7].beat, totalBeats: LINE_BEATS + 2, breakBeats: null, motherBeat: null, codaBeat: null, ritardFrom: LINE_BEATS + 2, ritardFactor: 1 };
 }
 
 /** Seconds from the start of the song at which a beat sounds. */

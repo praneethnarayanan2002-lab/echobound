@@ -19,13 +19,13 @@ describe('the song builder', () => {
       for (const n of built.notes) {
         for (const m of n.midi) {
           expect(SCALE_PITCH_CLASSES.has(m % 12)).toBe(true);
-          expect(m).toBeGreaterThanOrEqual(45);
+          expect(m).toBeGreaterThanOrEqual(33);   // the timpani's low A
           expect(m).toBeLessThanOrEqual(88);
         }
         expect(Math.abs(n.beat * 4 - Math.round(n.beat * 4))).toBeLessThan(1e-9);
         expect(n.dur).toBeGreaterThan(0);
         expect(n.vel).toBeGreaterThan(0);
-        expect(n.vel).toBeLessThanOrEqual(0.6);
+        expect(n.vel).toBeLessThanOrEqual(0.75);
       }
     }
   });
@@ -69,8 +69,8 @@ describe('the song builder', () => {
       expect(last.midi[0]).toBe(built.ending === 'remix' ? 76 : 69);
       expect(built.ritardFactor).toBe(built.ending === 'quiet' ? 1.3 : 1);
       const seconds = songDuration(built);
-      expect(seconds).toBeGreaterThan(44);
-      expect(seconds).toBeLessThan(58);
+      expect(seconds).toBeGreaterThan(50);
+      expect(seconds).toBeLessThan(62);
     }
   });
 
@@ -87,14 +87,27 @@ describe('the song builder', () => {
       expect(built.notes.some((n) => n.beat >= b0 && n.beat < b1 - 0.5 && (n.inst === 'lead' || n.inst === 'second' || n.inst === 'mother'))).toBe(false);
       // The older voice joins partway through the last line, an octave under the lead.
       const mother = built.notes.filter((n) => n.inst === 'mother');
-      expect(mother.length).toBe(4);
+      expect(mother.length).toBe(3);   // she leaves the last note to the traveler
       expect(mother[0].beat).toBe(built.motherBeat);
       const lead = built.notes.filter((n) => n.inst === 'lead' && n.line === 4);
       mother.forEach((m) => expect(lead.find((l) => l.beat === m.beat)!.midi[0] - m.midi[0]).toBe(12));
       // The bell answers after the last note, and the way home comes after that.
       expect(built.partBeats.bell).toBeGreaterThan(built.lastNoteBeat);
       expect(built.codaBeat!).toBeGreaterThan(built.partBeats.bell);
-      expect(built.totalBeats).toBeGreaterThan(built.codaBeat! + 10);
+      expect(built.totalBeats).toBeGreaterThan(built.codaBeat! + 16);
+      // It grows: nothing but a voice, then harp and strings, then drums, then everything on the answer.
+      const forces = (from: number, to: number) => new Set(built.notes.filter((n) => n.beat >= from && n.beat < to).map((n) => n.inst));
+      expect(forces(built.lines[1].startBeat, built.lines[2].startBeat).has('harp')).toBe(true);
+      expect(forces(built.lines[1].startBeat, built.lines[2].startBeat).has('strings')).toBe(true);
+      expect(forces(built.lines[1].startBeat, built.lines[2].startBeat).has('timpani')).toBe(false);
+      const loud = built.ending !== 'quiet';
+      expect(forces(built.lines[3].startBeat, b0).has('timpani')).toBe(true);   // the fourth line is the same in every ending
+      const answer = forces(built.answerBeat, built.answerBeat + 0.25);
+      for (const inst of ['bell', 'strings', 'harp']) expect(answer.has(inst as never)).toBe(true);
+      expect(answer.has('timpani')).toBe(loud);
+      expect(answer.has('choir')).toBe(loud);
+      // The last note itself is sung with nothing sounding against it.
+      expect(built.notes.some((n) => n.beat === built.lastNoteBeat && n.inst !== 'lead' && n.inst !== 'mother')).toBe(false);
     }
   });
 

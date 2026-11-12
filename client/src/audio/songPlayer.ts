@@ -1,9 +1,9 @@
 import * as Tone from 'tone';
 import { audio } from './engine';
 import { createVoice, type Voice } from './instruments';
+import { Orchestra } from './orchestra';
 import { sfx } from './sfx';
 import { songBeat, songDuration, songSeconds, type Song, type SongInstrument } from './song';
-import { hasAsset } from '../assets';
 import { vocalUrl } from './vocals';
 import { CHOIR_VOICE, KEEPER_VOICE, LEAD_VOICE, MOTHER_VOICE, SingingVoice } from './voice';
 
@@ -25,8 +25,11 @@ export class SongPlayer {
   private voices: Partial<Record<'bell' | 'pad' | 'pulse', Voice>> = {};
   private singers: Partial<Record<'lead' | 'second' | 'choir' | 'mother', SingingVoice>> = {};
   /** Recorded vocal clips, one per line that has one. */
+  private orchestra: Orchestra | null = null;
+  private voiceBus: Tone.Gain | null = null;
   private clips: Tone.Player[] = [];
   private clipGains: Tone.Gain[] = [];
+  private clipFilters: Tone.Filter[] = [];
   private instGains: Tone.Gain[] = [];
   private voiceMeter: Tone.Meter | null = null;
   private bandMeter: Tone.Meter | null = null;
@@ -50,7 +53,10 @@ export class SongPlayer {
     if (this.stopped) return;
     this.voiceMeter = new Tone.Meter({ smoothing: 0.9 });
     this.bandMeter = new Tone.Meter({ smoothing: 0.9 });
-    hall.connect(this.voiceMeter);
+    // Singers share one bus into the hall, so their level can be read apart from the orchestra's.
+    const voices = new Tone.Gain(1).connect(hall);
+    this.voiceBus = voices;
+    voices.connect(this.voiceMeter);
 
     // The band sits under the singers: this is a song with accompaniment, not the other way round.
     const levels = { bell: -19, pad: -20, pulse: -15 } as const;
@@ -63,31 +69,26 @@ export class SongPlayer {
       this.instGains.push(g);
     }
     const used = new Set(this.song.notes.map((n) => n.inst));
-    this.singers.lead = new SingingVoice(LEAD_VOICE, hall);
-    if (used.has('second')) this.singers.second = new SingingVoice(KEEPER_VOICE, hall);
-    if (used.has('choir')) this.singers.choir = new SingingVoice(CHOIR_VOICE, hall, 4);
+    this.orchestra = new Orchestra(hall, this.bandMeter);
+    this.singers.lead = new SingingVoice(LEAD_VOICE, voices);
+    if (used.has('second')) this.singers.second = new SingingVoice(KEEPER_VOICE, voices);
+    if (used.has('choir')) this.singers.choir = new SingingVoice(CHOIR_VOICE, voices, 4);
 
     // Lines that have a recorded clip are sung by it. Clips are loaded before anything is scheduled.
     const recorded = this.song.lines.map((l) => (l.vocal ? l : null));
-    const motherClip = recorded.some(Boolean) && this.song.motherBeat !== null && hasAsset('vocals', 'mother-last-note');
-    if (used.has('mother') && !motherClip) this.singers.mother = new SingingVoice(MOTHER_VOICE, hall);
+    if (used.has('mother')) this.singers.mother = new SingingVoice(MOTHER_VOICE, voices);
     const players = recorded.map((l) => {
       if (!l?.vocal) return null;
-      const gain = new Tone.Gain(l.vocal.gain * 0.9).connect(hall);
-      const player = new Tone.Player(vocalUrl(l.vocalId)).connect(gain);
+      // A recording is trimmed of rumble and hiss, and never boosted far: boosting a quiet take raises its noise with it.
+      const gain = new Tone.Gain(Math.min(1.25, l.vocal.gain) * 0.85).connect(voices);
+      const air = new Tone.Filter({ type: 'lowpass', frequency: 8500, rolloff: -12 }).connect(gain);
+      const body = new Tone.Filter({ type: 'highpass', frequency: 110, rolloff: -12 }).connect(air);
+      const player = new Tone.Player(vocalUrl(l.vocalId)).connect(body);
       this.clips.push(player);
       this.clipGains.push(gain);
+      this.clipFilters.push(air, body);
       return player;
     });
-    let mother: Tone.Player | null = null;
-    if (motherClip) {
-      const gain = new Tone.Gain(0.55).connect(hall);
-      mother = new Tone.Player(vocalUrl('mother-last-note')).connect(gain);
-      // Her held note is moved onto the song's home note (or, for a new song, the note above it).
-      mother.playbackRate = Math.pow(2, (this.song.ending === 'remix' ? 2 : -5) / 12);
-      this.clips.push(mother);
-      this.clipGains.push(gain);
-    }
     if (this.clips.length) {
       try { await Tone.loaded(); } catch { /* a clip failed to load: its line falls back to the built-in voice */ }
       if (this.stopped) return;
@@ -100,11 +101,13 @@ export class SongPlayer {
     players.forEach((player, li) => {
       if (player?.loaded) player.start(t0 + songSeconds(this.song, this.song.lines[li].startBeat));
     });
-    if (mother?.loaded && this.song.motherBeat !== null) mother.start(t0 + songSeconds(this.song, this.song.motherBeat));
+    // With recorded singing there is one kind of voice only. The synthesized singers (second voice,
+    // choir, the older voice) stay silent, so nothing buzzes against the recording.
+    const recordedSong = players.some((pl) => pl?.loaded);
     for (const n of this.song.notes) {
       // The sung tune of a line is left to its recording when it has one.
       if (n.tune && n.line !== undefined && players[n.line]?.loaded) continue;
-      if (n.inst === 'mother' && mother?.loaded) continue;
+      if (recordedSong && (n.inst === 'second' || n.inst === 'choir' || n.inst === 'mother')) continue;
       const at = t0 + songSeconds(this.song, n.beat);
       const seconds = songSeconds(this.song, n.beat + n.dur) - songSeconds(this.song, n.beat);
       this.play(n.inst, n.midi, n.vowel ?? 'a', at, seconds, n.vel);
@@ -112,7 +115,7 @@ export class SongPlayer {
     // The great bell lands on the last note. A lullaby ending leaves it out.
     // It is rung from `beat()` a moment ahead of time, so a skipped song never rings late.
     if (this.song.ending !== 'quiet' && this.song.lines.some((l) => l.part === 'bell')) {
-      this.bellAt = t0 + songSeconds(this.song, this.song.lastNoteBeat);
+      this.bellAt = t0 + songSeconds(this.song, this.song.answerBeat);
     }
     const end = t0 + songDuration(this.song);
     fader.gain.setValueAtTime(1, end - 1.2);
@@ -121,6 +124,7 @@ export class SongPlayer {
 
   private play(inst: SongInstrument, midi: number[], vowel: 'a' | 'e' | 'i' | 'o' | 'u', at: number, seconds: number, vel: number) {
     if (inst === 'bell' || inst === 'pad' || inst === 'pulse') this.voices[inst]?.trigger(midi, seconds * 0.95, at, vel);
+    else if (inst === 'strings' || inst === 'harp' || inst === 'timpani' || inst === 'swell') this.orchestra?.play(inst, midi, seconds * 0.97, at, vel);
     else this.singers[inst]?.sing(midi, vowel, at, seconds, vel);
   }
 
@@ -156,13 +160,16 @@ export class SongPlayer {
       fader.gain.cancelScheduledValues(now);
       fader.gain.setValueAtTime(fader.gain.value, now);
       fader.gain.linearRampToValueAtTime(0, now + 0.35);
-      for (const g of this.instGains) g.gain.rampTo(0, 0.35);
+      for (const g of [...this.instGains, ...(this.orchestra?.gains ?? [])]) g.gain.rampTo(0, 0.35);
     }
     const release = () => {
       for (const v of Object.values(this.voices)) v?.dispose();
       for (const s of Object.values(this.singers)) s?.dispose();
+      this.orchestra?.dispose();
+      this.voiceBus?.dispose();
       for (const c of this.clips) { c.stop(); c.dispose(); }
       for (const g of this.clipGains) g.dispose();
+      for (const f of this.clipFilters) f.dispose();
       for (const g of this.instGains) g.dispose();
       this.reverb?.dispose();
       this.voiceMeter?.dispose();
