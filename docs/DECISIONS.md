@@ -560,3 +560,16 @@ slowest takes; measured pitch within 3% of the originals). Lines keep two bars e
 and a half (0.82 s) of rest. The sung part takes about 27 s instead of 33 s.
 **Verified** by measurement with sound in a test browser (all clips load and play, singing above
 the band); not heard by me.
+
+## 2026-11-13 — Ready to host
+- One image (`Dockerfile`) builds the game and runs the server; `render.yaml` deploys it to Render's
+  free plan from the private repository. One service, one address, so the session cookie stays
+  same-site.
+- `COOKIE_SECURE=true` on the host; documented in `.env.example`.
+- The music test page (`?spike`) and the debug panel exist only in development builds.
+- Code and text are gzip-compressed (the main script 1.7 MB to 0.48 MB); pictures, audio and video
+  are sent as they are. Hashed code is cached for a year, art, audio and video for a day, the page
+  itself always re-checked.
+**Verified:** the image built and run locally with the hosted settings: compression, cache headers,
+video seeking, a secure cookie, cross-site writes refused, the game played into the first choice
+with no errors, and a reload offered to resume. 167 server and browser tests, 50 unit tests.

@@ -22,7 +22,8 @@ import { lightning } from './weather/lightning';
 import { rain } from './weather/rain';
 import { storm } from './weather/storm';
 
-const isSpike = new URLSearchParams(window.location.search).has('spike');
+// The music test page (`?spike`) and the debug panel (the ` key) exist only in development builds.
+const isSpike = import.meta.env.DEV && new URLSearchParams(window.location.search).has('spike');
 
 // Development only: a handle on the live singletons for inspection from the console.
 if (import.meta.env.DEV) {
@@ -133,7 +134,7 @@ function Game() {
           <button type="button" className="mini" onClick={clearError}>Dismiss</button>
         </div>
       )}
-      <DebugOverlay />
+      {import.meta.env.DEV && <DebugOverlay />}
     </div>
   );
 }

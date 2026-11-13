@@ -1,0 +1,14 @@
+.git
+.venv
+**/node_modules
+client/dist
+client/review
+tests
+tools
+docs
+*.db
+*.db-*
+**/__pycache__
+**/.pytest_cache
+.env
+.DS_Store

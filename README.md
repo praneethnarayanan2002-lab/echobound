@@ -243,3 +243,21 @@ Where the blueprint was ambiguous the simpler option was chosen. Each is listed 
 ## Phase status
 
 See the bottom of `docs/DECISIONS.md` for the per-phase reports.
+
+## Hosting
+
+The game and its server run as one service from one address (the server serves the built game).
+`Dockerfile` builds both into one image; `render.yaml` deploys it to Render's free plan:
+
+1. In Render, choose **New > Blueprint** and pick this GitHub repository.
+2. Render reads `render.yaml`, builds the image, and gives the game an `onrender.com` address.
+3. Every push to `main` redeploys it.
+
+On the free plan the service sleeps after about 15 idle minutes (the next visit waits while it
+wakes), and saved games are wiped when it restarts. Set `COOKIE_SECURE=true` on any HTTPS host
+(the blueprint does). Secrets, such as an LLM key if the AI layer is ever switched on, go in the
+host's environment settings, never in the repository. The image runs anywhere containers run:
+
+```bash
+docker build -t echobound . && docker run -p 8000:8000 -e COOKIE_SECURE=false echobound
+```

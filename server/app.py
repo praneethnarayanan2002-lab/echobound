@@ -6,6 +6,7 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from fastapi import Cookie, Depends, FastAPI, Request, Response
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -38,6 +39,25 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 if not same_host and origin.rstrip("/") not in settings.allowed_origins:
                     return JSONResponse({"error": "cross_origin", "message": "Cross-origin requests are not allowed."}, status_code=403)
         return await call_next(request)
+
+    # Code, styles and data are compressed (pictures, audio and video already are, and are skipped).
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+    @app.middleware("http")
+    async def cache_headers(request: Request, call_next):
+        # The built code has a content hash in every file name, so it can be kept for a year. Art,
+        # audio and video change rarely: a day. The page itself is always checked, so a new
+        # release is picked up at once.
+        response = await call_next(request)
+        path = request.url.path
+        if request.method in ("GET", "HEAD") and response.status_code in (200, 206, 304) and "cache-control" not in response.headers:
+            if path.startswith("/assets/"):
+                response.headers["cache-control"] = "public, max-age=31536000, immutable"
+            elif path.startswith(("/art/", "/video/", "/audio/")):
+                response.headers["cache-control"] = "public, max-age=86400"
+            elif not path.startswith("/api/"):
+                response.headers["cache-control"] = "no-cache"
+        return response
 
     @app.exception_handler(ApiError)
     async def api_error_handler(_: Request, exc: ApiError):

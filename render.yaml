@@ -1,0 +1,16 @@
+# Render blueprint: one free web service that builds the Dockerfile and serves the game and its API.
+# In Render: New > Blueprint > pick this repository. Secrets (an LLM key, if ever used) are added in
+# the dashboard's Environment tab, never here.
+services:
+  - type: web
+    name: echobound
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: USE_AI
+        value: "false"
