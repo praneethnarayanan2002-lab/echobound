@@ -112,7 +112,7 @@ describe('the song builder', () => {
     }
   });
 
-  it('keeps a steady meter: two bars a line, and about a second of rest between lines', () => {
+  it('keeps a steady meter at 1.25x: two bars a line, and a short rest between lines', () => {
     for (const { built } of ALL) {
       for (let li = 1; li < built.lines.length; li++) {
         const before = built.lines[li - 1], next = built.lines[li];
@@ -120,7 +120,7 @@ describe('the song builder', () => {
         // Every line is eight beats, and the next begins a beat and a half after the last word ends.
         expect(next.startBeat - before.startBeat - storm).toBe(8);
         const last = before.syllables[7];
-        expect(songSeconds(built, next.syllables[0].beat - (last.beat + last.dur) - storm)).toBeCloseTo(1.02, 1);
+        expect(songSeconds(built, next.syllables[0].beat - (last.beat + last.dur) - storm)).toBeCloseTo(0.82, 1);
       }
       // And the song itself starts within three seconds.
       expect(songSeconds(built, built.lines[0].syllables[0].beat)).toBeLessThan(3);
@@ -156,7 +156,7 @@ describe('the song builder', () => {
     const one = ALL[0];
     const ids = one.song.lines.map((l) => `${l.part}-${l.layer.replace(/_/g, '-')}`);
     // A clip fitted by tools/vocals.py: a short lead-in, then six and a half beats of singing.
-    const fitted = buildSong(one.song, one.motifId, { [ids[1]]: { onset: 0.06, end: 0.06 + 6.5 * 60 / 88, gain: 1 } });
+    const fitted = buildSong(one.song, one.motifId, { [ids[1]]: { onset: 0.06, end: 0.06 + 6.5 * 60 / 110, gain: 1 } });
     expect(fitted.lines[1].beats).toBe(8);
     expect(fitted.lines[1].syllables[0].beat).toBe(fitted.lines[1].startBeat + 0.5);
     expect(fitted.lines[2].startBeat - fitted.lines[1].startBeat).toBe(8);
@@ -164,7 +164,7 @@ describe('the song builder', () => {
     expect(sung.beat + sung.dur).toBeLessThanOrEqual(fitted.lines[1].startBeat + 0.5 + 6.5);
     // A longer take, used as supplied, gets whole extra beats so its rest is never cut short.
     const long = buildSong(one.song, one.motifId, { [ids[1]]: { onset: 0.1, end: 5.9, gain: 1 } });
-    expect(long.lines[1].beats).toBe(10);
+    expect(long.lines[1].beats).toBe(13);
     expect(long.lines[0].beats).toBe(8);   // the built-in voice's line
   });
 

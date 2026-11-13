@@ -2,7 +2,7 @@
 
 Each clip in the art pack was sung at its own speed, with its own lead-in and loudness. The
 song is in 4/4 at 88 beats a minute. This module trims a clip so the singing starts at once,
-changes its speed (not its pitch) so the singing lasts the same number of beats in every clip,
+changes its speed (not its pitch) so the singing lasts the same number of beats in every clip (at the song's 1.25x tempo),
 and evens out its loudness. The game can then start every line on the downbeat and leave the
 same rest after it.
 
@@ -18,10 +18,11 @@ from pathlib import Path
 import numpy as np
 
 BPM = 88
+SPEED = 1.25              # the sung part of the song plays this much faster (client/src/audio/song.ts SONG_SPEED)
 SUNG_BEATS = 6.5          # how long the singing lasts in a fitted clip
 LEAD = 0.06               # seconds of clip before the singing starts
 TAIL = 0.55               # seconds kept after the singing, for the voice to die away
-MAX_CHANGE = 0.2          # never speed up or slow down by more than this
+MAX_CHANGE = 0.55         # never speed up or slow down by more than this
 LEVEL = 0.16              # the loudness (RMS) every clip's singing is brought to
 OUT_RATE = 44100
 
@@ -135,7 +136,7 @@ def fit(src: Path, dst: Path) -> dict | None:
     if not span:
         return None
     a, b = span
-    target = SUNG_BEATS * 60 / BPM
+    target = SUNG_BEATS * 60 / (BPM * SPEED)
     rate = min(1 + MAX_CHANGE, max(1 - MAX_CHANGE, ((b - a) / sr) / target))
     before = pitch(x[a:b], sr)
     cut = x[max(0, a - int(LEAD * rate * sr)):min(len(x), b + int(TAIL * rate * sr))]

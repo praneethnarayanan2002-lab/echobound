@@ -540,3 +540,23 @@ average frame rate in these runs follows the display's refresh rate, which chang
 runs, so only the hitches are compared. Not measured on the author's own browser.
 **Not verified by ear.** Timing, levels and pitch are measured; how the fitted clips sound is
 for the author to judge. The built-in singer remains one click away in the sound panel.
+
+## 2026-11-13 — Remix and Quiet keep the gold bell and the light from the tower
+A change made Remix and Quiet follow their scene text (the old bell silent or resting): no gold
+light climbing the bell, the town lit in scattered groups instead of from the tower, no town film,
+and no bell after the last note. The author played Remix, found the bell no longer turned gold and
+the town's light no longer travelled from the tower, and did not want that. It is reverted in
+full: every ending again strikes the bell, fills it with gold, and sends the light out from the
+tower through the town, with the film. The scene text still says the old bell is silent in Remix;
+if that wording matters, change the words, not the finale.
+
+## 2026-11-13 — The song itself 1.25x faster
+The author found the finale's song too slow and asked for "1.25x, in YouTube terms". The sung part
+(first line through the bell's answer) now runs at 110 BPM instead of 88 (`SONG_SPEED` in
+`client/src/audio/song.ts`); the homecoming after it keeps 88 BPM, so the author's town animation
+and its cues keep their timing exactly. `tools/vocals.py` refits every recorded clip to six and a
+half beats at the new tempo, changing speed without changing pitch (now up to about 1.5x on the
+slowest takes; measured pitch within 3% of the originals). Lines keep two bars each, with a beat
+and a half (0.82 s) of rest. The sung part takes about 27 s instead of 33 s.
+**Verified** by measurement with sound in a test browser (all clips load and play, singing above
+the band); not heard by me.

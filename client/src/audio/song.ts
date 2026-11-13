@@ -63,6 +63,8 @@ export interface Song {
   /** Where the older voice joins, and where the last passage for everyone begins. Null until finished. */
   motherBeat: number | null;
   codaBeat: number | null;
+  /** Until this beat the song runs SONG_SPEED times faster: the sung part, through the bell's answer. */
+  fastUntil: number;
   /** From this beat on, time runs slower by `ritardFactor` (the lullaby ending). */
   ritardFrom: number;
   ritardFactor: number;
@@ -77,8 +79,16 @@ const INTRO_BEATS = 4;
 const BREAK_BEATS = 2;
 /** Every line is two bars of four: about six beats of singing, then a rest of about a second. */
 const LINE_BEATS = 8;
-/** The rest a recorded line is given after its singing, in seconds, before the next line's downbeat. */
-const REST_SECONDS = 0.95;
+/**
+ * The sung part of the song plays this much faster than the game's 88 BPM (the author asked for
+ * "1.25x, in YouTube terms"): 110 BPM. The homecoming after it, with the town waking, keeps the
+ * game's tempo so its animation and cues stay exactly as they are.
+ */
+export const SONG_SPEED = 1.25;
+/** Seconds per beat while the song is sung. */
+const SUNG_SECONDS_PER_BEAT = SECONDS_PER_BEAT / SONG_SPEED;
+/** The rest a recorded line is given after its singing, in seconds (a beat and a half), before the next downbeat. */
+const REST_SECONDS = 1.5 * SUNG_SECONDS_PER_BEAT;
 /** One note per syllable: unstressed pickups on the off-beat, stresses on a lilting three-beat step. */
 const SYLLABLE_OFFSETS = [-0.5, 0, 1, 1.5, 2.5, 3, 4, 4.5];
 const SYLLABLE_DURS = [0.5, 1, 0.5, 1, 0.5, 1, 0.5, 1.5];
@@ -168,7 +178,7 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
   const lineBeats = input.lines.map((l) => {
     const vocal = vocals[vocalIdOf(l)];
     if (!vocal) return LINE_BEATS;
-    return Math.max(LINE_BEATS, Math.ceil((vocal.end - vocal.onset + REST_SECONDS) / SECONDS_PER_BEAT - 0.05));
+    return Math.max(LINE_BEATS, Math.ceil((vocal.end - vocal.onset + REST_SECONDS) / SUNG_SECONDS_PER_BEAT - 0.05));
   });
   // The storm's bar sits just before the last line of a finished song.
   const starts: number[] = [];
@@ -198,7 +208,7 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
       let beat = L + SYLLABLE_OFFSETS[k];
       if (vocal) {
         // A recorded line: spread the words across the clip's singing, the last one held longest.
-        const span = (vocal.end - vocal.onset) / SECONDS_PER_BEAT;
+        const span = (vocal.end - vocal.onset) / SUNG_SECONDS_PER_BEAT;
         // The singing itself starts on the line's downbeat; the player starts the clip early by its lead-in.
         beat = Math.round((L + (span * k) / 8.7) * 4) / 4;
         dur = k === 7 ? Math.max(1, Math.round(span * (1.7 / 8.7) * 4) / 4) : 0.5;
@@ -357,7 +367,7 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
   };
   notes.sort((x, y) => x.beat - y.beat);
   return { title: input.title, motifId, ending, lines, notes, partBeats, lastNoteBeat, answerBeat, totalBeats, breakBeats, motherBeat, codaBeat,
-    ritardFrom: quiet && codaBeat ? codaBeat + 8 : totalBeats, ritardFactor: quiet ? 1.3 : 1 };
+    fastUntil: codaBeat ?? totalBeats, ritardFrom: quiet && codaBeat ? codaBeat + 8 : totalBeats, ritardFactor: quiet ? 1.3 : 1 };
 }
 
 /**
@@ -370,20 +380,25 @@ export function buildPhrase(input: SongIn, motifId: MotifId, vocals: Record<stri
   const from = last.startBeat, shift = from - 0.5;
   const notes = whole.notes.filter((n) => n.beat >= from && n.beat < from + last.beats + 0.5).map((n) => ({ ...n, beat: n.beat - shift, line: n.line === undefined ? undefined : 0 }));
   const line: SungLine = { ...last, startBeat: 0.5, syllables: last.syllables.map((s) => ({ ...s, beat: s.beat - shift })) };
-  return { ...whole, lines: [line], notes, partBeats: { melody: 0, harmony: 0, rhythm: 0, voice: 0, bell: 0 }, lastNoteBeat: line.syllables[7].beat, answerBeat: line.syllables[7].beat, totalBeats: last.beats + 1, breakBeats: null, motherBeat: null, codaBeat: null, ritardFrom: last.beats + 1, ritardFactor: 1 };
+  return { ...whole, lines: [line], notes, partBeats: { melody: 0, harmony: 0, rhythm: 0, voice: 0, bell: 0 }, lastNoteBeat: line.syllables[7].beat, answerBeat: line.syllables[7].beat, totalBeats: last.beats + 1, breakBeats: null, motherBeat: null, codaBeat: null, fastUntil: last.beats + 1, ritardFrom: last.beats + 1, ritardFactor: 1 };
 }
 
 /** Seconds from the start of the song at which a beat sounds. */
 export function songSeconds(song: Song, beat: number): number {
-  if (beat <= song.ritardFrom) return beat * SECONDS_PER_BEAT;
-  return (song.ritardFrom + (beat - song.ritardFrom) * song.ritardFactor) * SECONDS_PER_BEAT;
+  // Three stretches: the sung part (faster), the homecoming (the game's tempo), the lullaby's slowing.
+  const F = Math.min(song.fastUntil, song.ritardFrom), R = song.ritardFrom;
+  const fast = Math.min(beat, F), normal = Math.max(0, Math.min(beat, R) - F), slow = Math.max(0, beat - R);
+  return fast * SUNG_SECONDS_PER_BEAT + (normal + slow * song.ritardFactor) * SECONDS_PER_BEAT;
 }
 
 /** The inverse: the beat that is sounding at a number of seconds into the song. */
 export function songBeat(song: Song, seconds: number): number {
-  const b = seconds / SECONDS_PER_BEAT;
-  if (b <= song.ritardFrom) return b;
-  return song.ritardFrom + (b - song.ritardFrom) / song.ritardFactor;
+  const F = Math.min(song.fastUntil, song.ritardFrom), R = song.ritardFrom;
+  const fastEnd = F * SUNG_SECONDS_PER_BEAT;
+  if (seconds <= fastEnd) return seconds / SUNG_SECONDS_PER_BEAT;
+  const normalEnd = fastEnd + (R - F) * SECONDS_PER_BEAT;
+  if (seconds <= normalEnd) return F + (seconds - fastEnd) / SECONDS_PER_BEAT;
+  return R + (seconds - normalEnd) / (SECONDS_PER_BEAT * song.ritardFactor);
 }
 
 export const songDuration = (song: Song): number => songSeconds(song, song.totalBeats);
