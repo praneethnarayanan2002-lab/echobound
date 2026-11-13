@@ -107,7 +107,10 @@ STORM = {"station": "station-storm", "grove": "grove-storm", "bridge": "bridge-s
 LIGHTNING = {"bridge": "bridge-lightning", "bell": "bell-lightning"}
 MEMORY_PLACES = ["station", "grove", "bridge", "tower", "bell"]
 # Extra full scenes: game name -> file in the art pack.
-EXTRA_SCENES = {"stair": "scene-stair", "town-lit": "finale-town-lit", "townsfolk": "finale-townsfolk"}
+# The last three are optional "before" pictures for the finale's waking town: the same views with the
+# lights out, the street with its doors shut and nobody there, and the street with the doors open.
+EXTRA_SCENES = {"stair": "scene-stair", "town-lit": "finale-town-lit", "townsfolk": "finale-townsfolk",
+                "town-dark": "finale-town-dark", "street-closed": "finale-street-closed", "street-doors": "finale-street-doors"}
 PARTS = ["melody", "harmony", "rhythm", "voice", "bell"]
 # Effect clips on black, blended as light. The rain clips are not used: the game's own rain sits inside the scene.
 FX = ["magic-burst", "light-rays", "gold-particles", "shockwave", "lightning", "fog", "embers"]

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import songs from '../shared/fixtures/server-songs.json';
 import { MOTIFS, SCALE_PITCH_CLASSES, type MotifId } from '../shared/music';
+import { WAKE_BEATS } from '../shared/townWake';
 import { buildPhrase, buildSong, songBeat, songDuration, songSeconds, splitSyllables, vowelOf, type SongIn } from './song';
 
 const ALL = (songs as { motifId: MotifId; song: SongIn }[]).map((s) => ({ ...s, built: buildSong(s.song, s.motifId) }));
@@ -70,7 +71,7 @@ describe('the song builder', () => {
       expect(built.ritardFactor).toBe(built.ending === 'quiet' ? 1.3 : 1);
       const seconds = songDuration(built);
       expect(seconds).toBeGreaterThan(40);
-      expect(seconds).toBeLessThan(52);
+      expect(seconds).toBeLessThan(58);
     }
   });
 
@@ -123,6 +124,31 @@ describe('the song builder', () => {
       }
       // And the song itself starts within three seconds.
       expect(songSeconds(built, built.lines[0].syllables[0].beat)).toBeLessThan(3);
+    }
+  });
+
+  it('scores the town, street, doors, and people on their shared cues in every ending', () => {
+    for (const { built } of ALL) {
+      const C = built.codaBeat!;
+      const at = (beat: number, inst: string) => built.notes.filter((n) => n.inst === inst && Math.abs(n.beat - C - beat) < 1e-9);
+      expect(at(WAKE_BEATS.townLight, 'harp').length).toBeGreaterThan(0);
+      expect(at(WAKE_BEATS.streetLight, 'bell').some((n) => n.vel <= 0.28)).toBe(true);
+      expect(at(WAKE_BEATS.doors[0], 'strings').some((n) => n.dur >= WAKE_BEATS.people[0] - WAKE_BEATS.doors[0])).toBe(true);
+      expect(at(WAKE_BEATS.people[0], 'harp').length).toBeGreaterThan(0);
+      expect(at(WAKE_BEATS.people[0], 'choir').length > 0).toBe(built.ending !== 'quiet');
+      expect(C + WAKE_BEATS.town).toBeGreaterThan(built.answerBeat);
+      expect(built.totalBeats).toBe(C + WAKE_BEATS.end);
+      // The existing orchestration carries the title; its visual cue creates no off-grid note.
+      expect(built.notes.some((n) => Math.abs(n.beat - C - WAKE_BEATS.title) < 1e-9)).toBe(false);
+      for (let b = WAKE_BEATS.title; b < WAKE_BEATS.street; b += 0.25) {
+        expect(built.notes.some((n) => n.inst === 'strings' && n.beat <= C + b && n.beat + n.dur >= C + b)).toBe(true);
+      }
+      // Strings remain audible through the end even when recorded vocals mute the choir.
+      expect(at(WAKE_BEATS.doors[0], 'strings').some((n) => n.beat + n.dur >= built.totalBeats)).toBe(true);
+      const lastPersonAt = C + WAKE_BEATS.people.at(-1)!;
+      expect(songDuration(built) - songSeconds(built, lastPersonAt)).toBeGreaterThanOrEqual(3.5);
+      expect(built.notes.every((n) => n.dur > 0)).toBe(true);
+      expect(built.notes.every((n) => n.beat < built.totalBeats && n.beat + n.dur <= built.totalBeats)).toBe(true);
     }
   });
 

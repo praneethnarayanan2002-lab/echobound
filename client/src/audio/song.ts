@@ -1,4 +1,5 @@
 import { MOTIFS, SECONDS_PER_BEAT, type MotifId } from '../shared/music';
+import { WAKE_BEATS } from '../shared/townWake';
 
 /**
  * The player's song, as notes. Pure: no audio objects here, so it can be tested and drawn
@@ -74,7 +75,6 @@ export const PART_NAMES: Record<PartId, string> = { melody: 'Melody', harmony: '
 const INTRO_BEATS = 4;
 /** The storm's break before the last line: half a bar on top of the usual rest. */
 const BREAK_BEATS = 2;
-const CODA_BEATS = 16;
 /** Every line is two bars of four: about six beats of singing, then a rest of about a second. */
 const LINE_BEATS = 8;
 /** The rest a recorded line is given after its singing, in seconds, before the next line's downbeat. */
@@ -339,7 +339,16 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
       notes.push({ beat: F, dur: 4, midi: [chord[0] - 24], vel: 0.7, inst: 'timpani', part: 'bell' });
     }
     if (ending === 'remix') [0, 0.5, 1, 1.5].forEach((o, i) => notes.push({ beat: F + 3 + o, dur: 0.5, midi: [[72, 76, 79, 84][i]], vel: 0.3, inst: 'bell', part: 'bell' }));
-    totalBeats = C + CODA_BEATS + 6;
+    // Small answers follow the same beats as the light, doors, and people. The great bell
+    // has already sounded; these are soft echoes within the continuous orchestration.
+    [76, 79, 81, 84, 81, 79, 84, 88].forEach((m, k) => notes.push({ beat: C + WAKE_BEATS.townLight + k, dur: 0.8, midi: [m], vel: (0.13 + k * 0.012) * loud, inst: 'harp', part: 'bell' }));
+    notes.push({ beat: C + WAKE_BEATS.streetLight, dur: 3, midi: [chord[0], up(chord[0])], vel: 0.28 * loud, inst: 'bell', part: 'bell' });
+    // The original coda already carries the film and title. These quieter sustains begin
+    // later, with the doors, and hold until the inhabited street has settled.
+    notes.push({ beat: C + WAKE_BEATS.doors[0], dur: WAKE_BEATS.end - WAKE_BEATS.doors[0], midi: [chord[0] - 12, chord[0], chord[1], chord[2]], vel: 0.3 * loud, inst: 'strings', part: 'bell' });
+    RISE.forEach((m, k) => notes.push({ beat: C + WAKE_BEATS.people[0] + k * 0.25, dur: 1.2, midi: [m], vel: (0.13 + k * 0.008) * loud, inst: 'harp', part: 'bell' }));
+    if (!quiet) notes.push({ beat: C + WAKE_BEATS.people[0], dur: WAKE_BEATS.end - WAKE_BEATS.people[0], midi: chord.map(up), vel: 0.26, inst: 'choir', part: 'bell', vowel: 'a' });
+    totalBeats = C + WAKE_BEATS.end;
   }
 
   const partBeats: Record<PartId, number> = {
