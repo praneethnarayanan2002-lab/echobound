@@ -132,8 +132,7 @@ export class SongPlayer {
     }
     // The great bell lands on the last note. A lullaby ending leaves it out.
     // It is rung from `beat()` a moment ahead of time, so a skipped song never rings late.
-    // Only Restore rings the great bell. In Remix it stays silent and the storm answers; in Quiet it rests.
-    if (this.song.ending === 'restore' && this.song.lines.some((l) => l.part === 'bell')) {
+    if (this.song.ending !== 'quiet' && this.song.lines.some((l) => l.part === 'bell')) {
       this.bellAt = t0 + songSeconds(this.song, this.song.answerBeat);
     }
     const end = t0 + songDuration(this.song);

@@ -304,14 +304,6 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
       notes.push({ beat: A + 2, dur: 3, midi: [chord[0] - 24], vel: 0.42, inst: 'timpani', part: 'bell' });
     }
     RISE.forEach((m, k) => notes.push({ beat: A + k * 0.25, dur: 1.2, midi: [m], vel: (0.22 + k * 0.012) * big, inst: 'harp', part: 'bell' }));
-    if (ending === 'remix') {
-      // Where the old bell would have answered, the storm does: thunder breaking into a rhythm, and
-      // notes falling like coloured rain, each one high and new. (The story: "rain falls as coloured
-      // fragments, each one a note the town has never heard".)
-      for (const [o, v] of [[0, 0.62], [0.75, 0.4], [1.5, 0.5], [2, 0.36], [2.75, 0.46], [3.5, 0.4]] as const) notes.push({ beat: A + o, dur: 0.5, midi: [33], vel: v, inst: 'timpani', part: 'rhythm' });
-      for (const o of [0, 1, 1.5, 2, 3, 3.5]) notes.push({ beat: A + o, dur: 0.5, midi: [45], vel: 0.42, inst: 'pulse', part: 'rhythm' });
-      [88, 84, 86, 81, 84, 79, 86, 81, 76, 84, 79, 81, 88, 86].forEach((m, k) => notes.push({ beat: A + 0.5 + k * 0.25, dur: 0.6, midi: [m], vel: 0.16 + (k % 3) * 0.04, inst: 'harp', part: 'bell' }));
-    }
 
     // Home: the motif as a full theme, twice, then lifted an octave, then one long chord.
     codaBeat = Math.ceil(A + 4);
@@ -346,7 +338,7 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
       notes.push({ beat: F, dur: 7, midi: chord.map(up), vel: 0.5, inst: 'choir', part: 'bell', vowel: 'a' });
       notes.push({ beat: F, dur: 4, midi: [chord[0] - 24], vel: 0.7, inst: 'timpani', part: 'bell' });
     }
-    if (ending === 'remix') [0, 0.5, 1, 1.5].forEach((o, i) => notes.push({ beat: F + 3 + o, dur: 0.5, midi: [[72, 76, 79, 84][i]], vel: 0.3, inst: 'harp', part: 'bell' }));
+    if (ending === 'remix') [0, 0.5, 1, 1.5].forEach((o, i) => notes.push({ beat: F + 3 + o, dur: 0.5, midi: [[72, 76, 79, 84][i]], vel: 0.3, inst: 'bell', part: 'bell' }));
     // Small answers follow the same beats as the light, doors, and people. The great bell
     // has already sounded; these are soft echoes within the continuous orchestration.
     [76, 79, 81, 84, 81, 79, 84, 88].forEach((m, k) => notes.push({ beat: C + WAKE_BEATS.townLight + k, dur: 0.8, midi: [m], vel: (0.13 + k * 0.012) * loud, inst: 'harp', part: 'bell' }));
@@ -363,9 +355,6 @@ export function buildSong(input: SongIn, motifId: MotifId, vocals: Record<string
     melody: lineStart(0), harmony: lineStart(1), rhythm: lineStart(2), voice: lineStart(3),
     bell: finished ? answerBeat : lineStart(4) + SYLLABLE_OFFSETS[7],
   };
-  // Only the Restore ending rings a bell after the last note. In Remix the old bell stays silent and in
-  // Quiet it is left to rest, so whatever the song would have played on it there is played on the harp.
-  if (finished && ending !== 'restore') for (const n of notes) if (n.inst === 'bell' && n.beat >= answerBeat) n.inst = 'harp';
   notes.sort((x, y) => x.beat - y.beat);
   return { title: input.title, motifId, ending, lines, notes, partBeats, lastNoteBeat, answerBeat, totalBeats, breakBeats, motherBeat, codaBeat,
     ritardFrom: quiet && codaBeat ? codaBeat + 8 : totalBeats, ritardFactor: quiet ? 1.3 : 1 };

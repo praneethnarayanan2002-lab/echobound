@@ -11,26 +11,11 @@ describe('painted bell motion', () => {
   it('answers after the held syllable, exactly once, including when a frame crosses the cue', () => {
     for (const song of songs) {
       const motion = new BellMotion();
-      // Only Restore strikes the great bell. Every ending marks its answer, once.
-      const rings = song.ending === 'restore';
       expect(song.answerBeat).toBeGreaterThan(song.lastNoteBeat);
-      expect(motion.advance(song, song.lastNoteBeat, 1 / 60, 0, false).answer).toBe(false);
-      expect(motion.advance(song, song.answerBeat - 0.001, 1 / 60, 0, false).answer).toBe(false);
-      const at = motion.advance(song, song.answerBeat + 0.001, 1 / 60, 0, false);
-      expect(at.answer).toBe(true);
-      expect(at.strike).toBe(rings);
-      const next = motion.advance(song, song.answerBeat + 0.001, 1 / 60, 0, false);
-      expect(next.answer || next.strike).toBe(false);
-    }
-  });
-
-  it('leaves the old bell silent and still in Remix', () => {
-    const remix = songs.find((song) => song.ending === 'remix')!;
-    const motion = new BellMotion();
-    for (const beat of [remix.answerBeat - 0.4, remix.answerBeat, remix.answerBeat + 0.7]) {
-      const frame = motion.advance(remix, beat, 1 / 60, 0, false);
-      expect(frame.strike).toBe(false);
-      expect(Math.abs(frame.angle)).toBeLessThan(0.01);
+      expect(motion.advance(song, song.lastNoteBeat, 1 / 60, 0, false).strike).toBe(false);
+      expect(motion.advance(song, song.answerBeat - 0.001, 1 / 60, 0, false).strike).toBe(false);
+      expect(motion.advance(song, song.answerBeat + 0.001, 1 / 60, 0, false).strike).toBe(true);
+      expect(motion.advance(song, song.answerBeat + 0.001, 1 / 60, 0, false).strike).toBe(false);
     }
   });
 
@@ -49,8 +34,8 @@ describe('painted bell motion', () => {
   it('freezes when paused and keeps reduced-motion mode still', () => {
     const motion = new BellMotion();
     const before = motion.advance(restored, restored.answerBeat - 0.2, 1 / 60, 0.1, false);
-    expect(motion.advance(restored, restored.answerBeat - 0.2, 0, 0.1, false)).toEqual({ strike: false, answer: false, angle: before.angle });
-    expect(motion.advance(restored, restored.answerBeat, 1 / 60, 0.1, true)).toEqual({ strike: true, answer: true, angle: 0 });
+    expect(motion.advance(restored, restored.answerBeat - 0.2, 0, 0.1, false)).toEqual({ strike: false, angle: before.angle });
+    expect(motion.advance(restored, restored.answerBeat, 1 / 60, 0.1, true)).toEqual({ strike: true, angle: 0 });
   });
 
   it('leaves the clapper gentle when the ending lets the great bell rest', () => {
@@ -67,6 +52,6 @@ describe('painted bell motion', () => {
     expect(songSeconds(recorded, recorded.answerBeat)).toBeGreaterThan(songSeconds(recorded, recorded.lastNoteBeat));
     const motion = new BellMotion();
     expect(motion.advance(recorded, last.beat, 1 / 60, 0, false).strike).toBe(false);
-    expect(motion.advance(recorded, recorded.answerBeat, 1 / 60, 0, false)).toEqual({ strike: true, answer: true, angle: 0.38 });
+    expect(motion.advance(recorded, recorded.answerBeat, 1 / 60, 0, false)).toEqual({ strike: true, angle: 0.38 });
   });
 });

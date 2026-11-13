@@ -93,8 +93,7 @@ export function SongPerformance() {
     let shownSung = 0, shownLine = -1, shownJoined = 0, shownProgress = 0, shownStruck = false, shownTitled = false, shownFilm = false, shownMoment = 'silence', coveredStage = false;
     // With motion, the town wakes step by step (see WAKE). Without it, the pictures simply follow one another.
     const wake = !settings.reducedMotion && hasAsset('scenes', 'town-lit');
-    // The town film shows gold light pouring from the bell tower, so Remix (the bell silent) goes without it.
-    const film = hasAsset('fx', 'town-wakes') && !settings.reducedMotion && song.ending !== 'remix';
+    const film = hasAsset('fx', 'town-wakes') && !settings.reducedMotion;
     const townAfter = wake || film ? WAKE.street : 7, titleAfter = film ? WAKE.title : WAKE.titleNoFilm;
     const hasBell = song.lines.some((l) => l.part === 'bell');
     const leave = () => {
@@ -122,11 +121,7 @@ export function SongPerformance() {
       if (j !== shownJoined) { shownJoined = j; setJoined(j); }
       const pr = Math.round(Math.min(1, Math.max(0, beat / song.totalBeats)) * 200) / 200;
       if (pr !== shownProgress) { shownProgress = pr; setProgress(pr); }
-      if (hasBell && !shownStruck && beat >= song.partBeats.bell) {
-        shownStruck = true; setStruck(true);
-        // Remix: thunder breaks into the space where the old bell would have answered.
-        if (song.ending === 'remix') storm.strike({ close: true });
-      }
+      if (hasBell && !shownStruck && beat >= song.partBeats.bell) { shownStruck = true; setStruck(true); }
       if (song.codaBeat !== null && !shownTitled && beat >= song.codaBeat + titleAfter) { shownTitled = true; setTitled(true); }
       if (film && song.codaBeat !== null && !shownFilm && beat >= song.codaBeat + WAKE.film) { shownFilm = true; setFilmOn(true); }
       // Once the town has faded in over the stage, the stage stops drawing: two full pictures at once is wasted work.
@@ -168,7 +163,7 @@ export function SongPerformance() {
   let counted = 0;
   const quiet = soundMode === 'quiet' || settings.muted;
   // The film of the town waking takes the screen for the way home, unless motion is reduced.
-  const townFilm = hasAsset('fx', 'town-wakes') && !settings.reducedMotion && song.ending !== 'remix';
+  const townFilm = hasAsset('fx', 'town-wakes') && !settings.reducedMotion;
   const wake = !settings.reducedMotion && hasAsset('scenes', 'town-lit');
   /** One score clock drives every new light, hinge, step and camera movement. */
   const wakeClock = () => {
@@ -200,17 +195,17 @@ export function SongPerformance() {
       )}
       {/* Home: the town comes out to listen. */}
       {/* Films of the finale's three great moments are used when they exist; the stage and stills otherwise. */}
-      {struck && song.ending === 'restore' && moment !== 'home' && moment !== 'town' && hasAsset('fx', 'bell-rings') && <video className="song-film" src="/video/bell-rings.mp4" autoPlay muted playsInline aria-hidden="true" />}
+      {struck && moment !== 'home' && moment !== 'town' && hasAsset('fx', 'bell-rings') && <video className="song-film" src="/video/bell-rings.mp4" autoPlay muted playsInline aria-hidden="true" />}
       {/* The town-waking film stays up, holding its last frame, while the townsfolk fade in over it. */}
       {/* The bell's light spreads through the sleeping town. Made ready early, hidden, so it starts without a catch. */}
       {wake && buildTown && (
-        <TownWake scene="town" clock={wakeClock} shown={home} active={!filmOn} reduceFlashes={settings.reduceFlashes} groups={song.ending === 'remix'} />
+        <TownWake scene="town" clock={wakeClock} shown={home} active={!filmOn} reduceFlashes={settings.reduceFlashes} />
       )}
       {/* The town awake: the film starts from the fully lit town the light has just left, and holds its last frame. */}
       {townFilm && filmOn && home && <video className="song-film quick" src="/video/town-wakes.mp4" autoPlay muted playsInline aria-hidden="true" />}
       {/* Then one street: the light arrives, the doors open, and the people are there. */}
       {streetWake && hasAsset('scenes', 'townsfolk') && buildStreet && !hasAsset('fx', 'townsfolk') && (
-        <TownWake scene="street" clock={wakeClock} shown={moment === 'town'} reduceFlashes={settings.reduceFlashes} groups={song.ending === 'remix'} />
+        <TownWake scene="street" clock={wakeClock} shown={moment === 'town'} reduceFlashes={settings.reduceFlashes} />
       )}
       {moment === 'town' && (hasAsset('fx', 'townsfolk') || (hasAsset('scenes', 'townsfolk') && !streetWake)) && (
         <div className={`song-town ${wake && !hasAsset('fx', 'townsfolk') ? 'waking' : ''}`} aria-hidden="true">
