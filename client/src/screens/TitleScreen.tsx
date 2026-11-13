@@ -1,4 +1,6 @@
 import { motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { backdrop } from '../scene/backdrop';
 import { useGame } from '../state/store';
 import { MagicText } from '../ui/MagicText';
 
@@ -13,17 +15,30 @@ export function TitleScreen({ tall }: { tall: boolean }) {
   const watchIntro = useGame((s) => s.watchIntro);
   const settings = useGame((s) => s.settings);
   const setSetting = useGame((s) => s.setSetting);
+  const shown = useTitleArt();
 
   return (
-    <main className={`screen title-screen ${tall ? 'title-tall' : ''}`}>
-      {/* The title is its own layer of light: revealed left to right, then a shimmer crosses it. */}
+    <main className={`screen title-screen ${tall ? 'title-tall' : ''} ${shown ? 'shown' : 'waiting'}`}>
+      {/* The title is drawn in light: a sweep uncovers it left to right, its glow breathes, and a shimmer
+          crosses the letters. Every layer is pre-drawn and only moved or faded, so nothing is repainted
+          while it animates. It starts once the logo and the painting behind it have both arrived. */}
       <div className="title-logo" role="img" aria-label="Echobound: The Town That Lost Its Last Note">
-        <img src="/art/title.webp" alt="" className="title-logo-img" draggable={false} />
-        <span className="title-logo-shine" aria-hidden="true" />
+        {shown && (
+          <div className="title-logo-wipe" aria-hidden="true">
+            <div className="title-logo-art">
+              <img src="/art/title.webp" alt="" className="title-logo-shadow" draggable={false} />
+              <img src="/art/title.webp" alt="" className="title-logo-glow" draggable={false} />
+              <img src="/art/title.webp" alt="" className="title-logo-img" draggable={false} />
+              <span className="title-logo-shine"><i /></span>
+            </div>
+            <span className="title-logo-edge" />
+          </div>
+        )}
       </div>
       <h1 className="sr-only">ECHOBOUND: The Town That Lost Its Last Note</h1>
+      {!shown && <p className="title-waiting" aria-live="polite">Lighting the lamps…</p>}
 
-      <motion.div className="title-actions" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.9, ease: 'easeOut' }}>
+      {shown && <motion.div className="title-actions" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.9, ease: 'easeOut' }}>
         <p className="tagline"><MagicText text="A town has lost its last note. Will you bring it back?" delay={1.2} step={0.028} /></p>
         {canResume && (
           <div className="resume-block">
@@ -54,7 +69,27 @@ export function TitleScreen({ tall }: { tall: boolean }) {
             Reduce flashes: {settings.reduceFlashes ? 'on' : 'off'}
           </button>
         </div>
-      </motion.div>
+      </motion.div>}
     </main>
   );
+}
+
+/**
+ * True once the logo is decoded and the painting behind the title is on screen, so the opening plays
+ * as one piece instead of arriving in parts. A slow connection gets the title anyway after a few seconds.
+ */
+let titleArtSeen = false;
+function useTitleArt(): boolean {
+  const [shown, setShown] = useState(titleArtSeen);
+  useEffect(() => {
+    if (titleArtSeen) return;
+    let live = true;
+    const done = () => { if (live && !titleArtSeen) { titleArtSeen = true; setShown(true); } };
+    const logo = new Image();
+    logo.src = '/art/title.webp';
+    void Promise.all([logo.decode().catch(() => undefined), backdrop.whenReady()]).then(done);
+    const fallback = window.setTimeout(done, 3500);
+    return () => { live = false; window.clearTimeout(fallback); };
+  }, []);
+  return shown;
 }

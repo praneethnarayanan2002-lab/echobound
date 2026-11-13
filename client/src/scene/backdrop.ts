@@ -482,34 +482,10 @@ class Backdrop {
     this.root = root;
     if (this.loading) return this.loading;
     this.loading = (async () => {
-      const ids = Object.keys(PLATE_URL) as PlateId[];
-      const loaded = await Promise.all(ids.map((id) => Assets.load<Texture>(PLATE_URL[id])));
-      ids.forEach((id, i) => this.textures.set(id, loaded[i]));
-      // Depth maps are optional: a plate without one simply stays flat.
-      const depthTex = await Promise.all(ids.map((id) => Assets.load<Texture>(PLATE_URL[id].replace('.webp', '-depth.webp')).catch(() => null)));
-      ids.forEach((id, i) => {
-        const t = depthTex[i];
-        const img = t?.source.resource as CanvasImageSource | undefined;
-        if (!t || !img) return;
-        const c = document.createElement('canvas');
-        c.width = DEPTH_COLS; c.height = DEPTH_ROWS;
-        const g = c.getContext('2d', { willReadFrequently: true })!;
-        g.drawImage(img, 0, 0, DEPTH_COLS, DEPTH_ROWS);
-        const px = g.getImageData(0, 0, DEPTH_COLS, DEPTH_ROWS).data;
-        const grid = new Float32Array(DEPTH_COLS * DEPTH_ROWS);
-        for (let k = 0; k < grid.length; k++) grid[k] = px[k * 4] / 255;
-        this.depths.set(id, { texture: t, grid });
-      });
-      const names = [...ACTOR_SPRITE_NAMES, ...Object.values(MOTH_SPRITES), ...Object.values(PROP_SPRITES)];
-      const loadedSprites = await Promise.all(names.map((n) => Assets.load<Texture>(spriteUrl(n)).catch(() => null)));
-      names.forEach((n, i) => { const t = loadedSprites[i]; if (t) this.tex.set(n, t); });
-      for (const id of ids) {
-        const [stormTex, strikeTex] = await Promise.all([
-          hasAsset('storm', id) ? Assets.load<Texture>(`/art/${id}-storm.webp`).catch(() => null) : null,
-          hasAsset('lightning', id) ? Assets.load<Texture>(`/art/${id}-lightning.webp`).catch(() => null) : null,
-        ]);
-        if (stormTex || strikeTex) this.weather.set(id, { storm: stormTex, lightning: strikeTex });
-      }
+      // Only the opening painting is waited for: the title appears as soon as it has arrived. Everything
+      // else (about 10 MB of paintings, depth maps, storm pictures and characters) follows in the
+      // background, while the player reads the title and watches the intro.
+      await this.loadPlate('cover');
       this.glowTex = stage.atlas[0];
       stage.bg.filters = [this.filter];
       window.addEventListener('pointermove', (e) => {
@@ -519,9 +495,72 @@ class Backdrop {
       stage.onRender((_i, time, frameMs) => this.frame(time, frameMs / 1000));
       this.ready = true;
       if (this.wanted) this.show(this.wanted, true);
-      this.warm();
+      this.markReady();
+      this.allLoaded = this.loadRest();
     })();
     return this.loading;
+  }
+
+  /** Resolves once the opening painting is on screen (asking before loading has begun is fine). */
+  whenReady(): Promise<void> { return this.readyPromise; }
+  private markReady: () => void = () => {};
+  private readyPromise = new Promise<void>((resolve) => { this.markReady = resolve; });
+
+  /** Resolves once every painting and character is loaded (shortly after the title appears). */
+  allLoaded: Promise<void> = new Promise(() => {});
+  private complete = false;
+
+  /** One painting with its depth map and storm pictures. */
+  private async loadPlate(id: PlateId): Promise<void> {
+    if (this.textures.has(id)) return;
+    const [plate, depth, stormTex, strikeTex] = await Promise.all([
+      Assets.load<Texture>(PLATE_URL[id]),
+      // Depth maps are optional: a plate without one simply stays flat.
+      Assets.load<Texture>(PLATE_URL[id].replace('.webp', '-depth.webp')).catch(() => null),
+      hasAsset('storm', id) ? Assets.load<Texture>(`/art/${id}-storm.webp`).catch(() => null) : null,
+      hasAsset('lightning', id) ? Assets.load<Texture>(`/art/${id}-lightning.webp`).catch(() => null) : null,
+    ]);
+    const img = depth?.source.resource as CanvasImageSource | undefined;
+    if (depth && img) {
+      const c = document.createElement('canvas');
+      c.width = DEPTH_COLS; c.height = DEPTH_ROWS;
+      const g = c.getContext('2d', { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0, DEPTH_COLS, DEPTH_ROWS);
+      const px = g.getImageData(0, 0, DEPTH_COLS, DEPTH_ROWS).data;
+      const grid = new Float32Array(DEPTH_COLS * DEPTH_ROWS);
+      for (let k = 0; k < grid.length; k++) grid[k] = px[k * 4] / 255;
+      this.depths.set(id, { texture: depth, grid });
+    }
+    if (stormTex || strikeTex) this.weather.set(id, { storm: stormTex, lightning: strikeTex });
+    this.textures.set(id, plate);
+  }
+
+  /** Everything else, in the order the player meets it, a few files at a time so the page stays light. */
+  private async loadRest(): Promise<void> {
+    const order: PlateId[] = ['station', 'grove', 'bridge', 'tower', 'bell', 'restore', 'remix', 'quiet'];
+    const names = [...Object.values(MOTH_SPRITES), ...ACTOR_SPRITE_NAMES, ...Object.values(PROP_SPRITES)];
+    const sprites = async (list: string[]) => {
+      const got = await Promise.all(list.map((n) => Assets.load<Texture>(spriteUrl(n)).catch(() => null)));
+      list.forEach((n, i) => { const t = got[i]; if (t) this.tex.set(n, t); });
+    };
+    try {
+      await this.loadPlate('station');
+      for (let k = 0; k < names.length; k += 6) await sprites(names.slice(k, k + 6));
+      for (const id of order) await this.loadPlate(id);
+      for (const id of Object.keys(PLATE_URL) as PlateId[]) await this.loadPlate(id);
+    } catch (e) {
+      console.warn('[backdrop] some art failed to load:', (e as Error).message);
+    }
+    this.complete = true;
+    this.warm();
+    // A scene asked for while its art was still on the way is shown now.
+    if (this.wanted && this.current?.id !== this.wanted) this.show(this.wanted);
+  }
+
+  /** Whether a scene's painting (and, for scenes with characters, every character) is loaded. */
+  private canShow(id: SceneId): boolean {
+    const cfg = SCENES[id];
+    return this.textures.has(cfg.plate) && (this.complete || (cfg.cast.length === 0 && !cfg.mothTrap));
   }
 
   /**
@@ -549,6 +588,8 @@ class Backdrop {
     this.wanted = id;
     if (!this.ready) return;
     if (this.current?.id === id) return;
+    // Its art is still arriving: it is shown the moment it lands (see loadRest).
+    if (!this.canShow(id)) return;
     const cfg = SCENES[id];
     // A transition effect may take over the swap (it snapshots the old scene and reveals the new one).
     const handled = !instant && this.current && this.onBeforeSwap ? this.onBeforeSwap(this.current.id, id) : false;

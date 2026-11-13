@@ -587,3 +587,19 @@ The author added two OpenGameArt tracks and chose to have them play under every 
   every place on the Music slider, about 15 dB down so the game's own music (built from the
   player's theme) stays on top. It dips for a sung line, is silent during the finale's song, and
   does not play in quiet mode. **Measured** in a test browser with sound; not heard by me.
+
+## 2026-11-13 — A smooth opening
+The author found the opening was not smooth when the site loads. Measured on the production build
+over 20 Mbps and 5 Mbps connections:
+- The scene renderer waited for every painting, depth map, storm picture and character (about
+  10 MB) before showing the title's painting: 4–6 s of title over a dark screen at 20 Mbps, about
+  17 s at 5 Mbps. It now loads only the title painting first, shows it, and fetches the rest in the
+  background in the order the player meets it; a scene asked for early is shown when its art lands.
+- The logo's reveal and glow animated filters (brightness, drop shadow) every frame, and its
+  reveal started before the logo had downloaded; the logo was also downloaded twice. The opening now
+  waits for the logo and painting (at most 3.5 s), then plays as one piece: the scene fades up and a
+  sweep of light uncovers the logo, built only from moving and fading pre-drawn layers.
+- The finale's code and 3D engine (0.57 MB) are a separate download fetched during the story; the
+  opening's code went from 1.71 MB to 1.15 MB (0.34 MB compressed). The logo is preloaded.
+**Result:** painting, logo and buttons appear together at 1.1 s (20 Mbps) and 2.7 s (5 Mbps); no
+frame over 34 ms once the title is showing. 167 server and browser tests, 50 unit tests.

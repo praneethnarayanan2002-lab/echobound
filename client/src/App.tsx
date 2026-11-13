@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { audio } from './audio/engine';
 import { soundtrack } from './audio/soundtrack';
 import { backdrop } from './scene/backdrop';
@@ -14,7 +14,6 @@ import { useGame } from './state/store';
 import { DebugOverlay, debugExtras } from './ui/DebugOverlay';
 import { Montage } from './ui/Montage';
 import { LineCeremony } from './ui/LineCeremony';
-import { SongPerformance } from './ui/SongPerformance';
 import { StairScene } from './ui/StairScene';
 import { enterScene, installDirector } from './vfx/director';
 import { stage } from './vfx/stage';
@@ -24,6 +23,10 @@ import { rain } from './weather/rain';
 import { storm } from './weather/storm';
 
 // The music test page (`?spike`) and the debug panel (the ` key) exist only in development builds.
+// The finale (with its 3D stage) is a separate download, fetched once the story is under way.
+const loadSongPerformance = () => import('./ui/SongPerformance').then((m) => ({ default: m.SongPerformance }));
+const SongPerformance = lazy(loadSongPerformance);
+
 const isSpike = import.meta.env.DEV && new URLSearchParams(window.location.search).has('spike');
 
 // Development only: a handle on the live singletons for inspection from the console.
@@ -44,6 +47,13 @@ function useTall(): boolean {
 function Game() {
   const screen = useGame((s) => s.screen);
   const view = useGame((s) => s.view);
+  const songCue = useGame((s) => s.song);
+  // Fetch the finale's code quietly a few seconds into the story, long before it is needed.
+  useEffect(() => {
+    if (screen !== 'story' && screen !== 'journey') return;
+    const id = window.setTimeout(() => { void loadSongPerformance(); }, screen === 'journey' ? 0 : 6000);
+    return () => window.clearTimeout(id);
+  }, [screen]);
   const error = useGame((s) => s.error);
   const boot = useGame((s) => s.boot);
   const clearError = useGame((s) => s.clearError);
@@ -109,7 +119,7 @@ function Game() {
 
   return (
     <div ref={root} className={`game-root scene-${sceneId} ${reducedMotion ? 'reduced-motion' : ''} ${tall && screen === 'story' ? 'tall-story' : ''}`}>
-      <div ref={host} className="vfx-host" />
+      <div ref={host} className={`vfx-host ${ready ? 'ready' : ''}`} />
       <Foreground kind={SCENES[sceneId].foreground} sceneKey={sceneId} />
       <div className="scene-vignette" aria-hidden="true" />
       <div className="ui-layer">
@@ -122,7 +132,7 @@ function Game() {
       <Montage />
       <LineCeremony />
       <StairScene />
-      <SongPerformance />
+      {songCue && <Suspense fallback={null}><SongPerformance /></Suspense>}
       {needsResume && (
         <div className="toast" role="status">
           <span>Sound is paused.</span>

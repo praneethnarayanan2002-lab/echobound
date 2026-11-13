@@ -48,7 +48,9 @@ button:disabled { cursor: not-allowed; }
 
 /* ---------- layers ---------- */
 .game-root { position: relative; height: 100%; overflow: hidden; --px: 0; --py: 0; }
-.vfx-host { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.vfx-host { position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: 0; transition: opacity 1.4s ease; }
+/* The painted scene fades up once its picture has arrived, instead of popping in. */
+.vfx-host.ready { opacity: 1; }
 .foreground {
   position: absolute; left: -4%; top: -4%; width: 108%; height: 108%; z-index: 1; pointer-events: none;
   transform: translate(calc(var(--px) * -26px), calc(var(--py) * -12px));
@@ -163,31 +165,46 @@ button:disabled { cursor: not-allowed; }
 /* ---------- title ---------- */
 .title-screen { align-items: center; justify-content: space-between; text-align: center; padding-bottom: 5vh; }
 .title-logo {
-  position: relative; align-self: flex-start; width: min(60vw, 1020px); aspect-ratio: 1600 / 494; margin: 3.5vh 0 0 3vw;
-  transform: translate(calc(var(--px) * -12px), calc(var(--py) * -7px));
-  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 30px rgba(255, 190, 90, 0.4));
-  animation: logoReveal 2.4s cubic-bezier(0.3, 0.7, 0.2, 1) 0.35s both, logoGlow 4.5s ease-in-out 3s infinite alternate;
+  --logo-w: min(60vw, 1020px);
+  position: relative; align-self: flex-start; width: var(--logo-w); aspect-ratio: 1600 / 494; margin: 3.5vh 0 0 3vw;
+  transform: translate(calc(var(--px) * -12px), calc(var(--py) * -7px)); will-change: transform;
 }
-.title-tall .title-logo { align-self: center; width: min(94vw, 720px); margin: 7vh 0 0; }
-.title-logo-img { display: block; width: 100%; height: 100%; user-select: none; }
-/* Drawn in light: the lettering is uncovered left to right, over-bright at first. */
-@keyframes logoReveal {
-  0% { clip-path: inset(-20% 100% -20% -5%); filter: brightness(2.6) drop-shadow(0 0 46px #ffe2a0); }
-  70% { filter: brightness(1.5) drop-shadow(0 0 40px #ffd98a); }
-  100% { clip-path: inset(-20% -5% -20% -5%); filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 30px rgba(255, 190, 90, 0.4)); }
-}
-@keyframes logoGlow {
-  from { filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 22px rgba(255, 190, 90, 0.3)); }
-  to { filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 44px rgba(255, 205, 120, 0.7)); }
-}
-/* A band of light that crosses only the letters (masked by the logo's own shape). */
-.title-logo-shine {
-  position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
-  -webkit-mask: url(/art/title.webp) center / 100% 100% no-repeat; mask: url(/art/title.webp) center / 100% 100% no-repeat;
-  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%); background-size: 260% 100%;
-  animation: logoShine 6.5s ease-in-out 2.8s infinite;
-}
-@keyframes logoShine { 0% { background-position: 140% 0; } 32%, 100% { background-position: -45% 0; } }
+.title-tall .title-logo { --logo-w: min(94vw, 720px); align-self: center; margin: 7vh 0 0; }
+/* The sweep: a window that slides open left to right while its contents slide the other way, so the
+   letters stay still and are uncovered. Only transforms move; the window is wider and taller than the
+   logo so the glow is never cut off at a hard edge. */
+.title-logo-wipe { position: absolute; left: calc(var(--logo-w) * -0.08); width: calc(var(--logo-w) * 1.16); top: -20%; bottom: -20%; overflow: hidden;
+  transform: translateX(calc(var(--logo-w) * -1.16)); animation: logoWipe 2.3s cubic-bezier(0.3, 0.7, 0.2, 1) 0.3s forwards; will-change: transform; }
+.title-logo-art { position: absolute; left: calc(var(--logo-w) * 0.08); width: var(--logo-w); top: 14.286%; height: 71.43%;
+  transform: translateX(calc(var(--logo-w) * 1.16)); animation: logoWipeBack 2.3s cubic-bezier(0.3, 0.7, 0.2, 1) 0.3s forwards; will-change: transform; }
+@keyframes logoWipe { to { transform: translateX(0); } }
+@keyframes logoWipeBack { to { transform: translateX(0); } }
+/* The leading edge of the sweep: a soft upright line of light that travels with it and fades out. */
+.title-logo-edge { position: absolute; top: 8%; bottom: 8%; right: 0; width: calc(var(--logo-w) * 0.07);
+  background: radial-gradient(ellipse 45% 50% at 85% 50%, rgba(255, 244, 214, 0.95), rgba(255, 210, 130, 0.45) 45%, rgba(255, 190, 90, 0) 75%);
+  animation: logoEdge 2.6s ease-out 0.3s forwards; will-change: opacity; }
+@keyframes logoEdge { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.title-logo-art img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; user-select: none; }
+/* Pre-drawn light and shadow: their filters are worked out once; only their opacity changes. */
+.title-logo-shadow { filter: brightness(0) blur(10px); opacity: 0.6; transform: translateY(8px); }
+.title-logo-glow { filter: blur(14px) brightness(1.6) saturate(1.3); opacity: 0; will-change: opacity;
+  animation: logoGlowIn 2.6s ease-out 0.3s forwards, logoBreathe 4.5s ease-in-out 3s infinite alternate; }
+@keyframes logoGlowIn { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0.4; } }
+@keyframes logoBreathe { from { opacity: 0.4; } to { opacity: 0.75; } }
+/* A band of light that crosses only the letters: the band slides, the logo-shaped mask stays still. */
+.title-logo-shine { position: absolute; inset: 0; overflow: hidden; pointer-events: none; mix-blend-mode: screen;
+  -webkit-mask: url(/art/title.webp) center / 100% 100% no-repeat; mask: url(/art/title.webp) center / 100% 100% no-repeat; }
+.title-logo-shine i { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; will-change: transform;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.95) 50%, transparent 80%);
+  transform: translateX(0); animation: logoShine 6.5s ease-in-out 2.8s infinite; }
+@keyframes logoShine { 0% { transform: translateX(0); } 32%, 100% { transform: translateX(350%); } }
+/* Until the art is ready the screen stays dark; only a quiet line shows if it takes more than a moment. */
+.title-waiting { position: absolute; left: 0; right: 0; bottom: 18vh; margin: 0; text-align: center; font-family: var(--f-display); font-style: italic;
+  font-size: 15px; color: rgba(255, 238, 200, 0.7); opacity: 0; animation: titleWaitIn 1s ease 1.2s forwards; }
+@keyframes titleWaitIn { to { opacity: 1; } }
+.reduced-motion .title-logo-wipe, .reduced-motion .title-logo-art { animation: none; transform: none; }
+.reduced-motion .title-logo-edge { display: none; }
+.reduced-motion .title-logo-glow { animation: none; opacity: 0.45; }
 .title-actions { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 34px 16px; border-radius: 26px; background: radial-gradient(closest-side, rgba(8, 7, 28, 0.78), rgba(8, 7, 28, 0.5) 70%, transparent); }
 .tagline { margin: 0; font-family: var(--f-caps); font-weight: 700; font-size: clamp(17px, 2.07vw, 25px); letter-spacing: 0.03em; color: #fff3d2; --settle-shadow: 0 2px 10px #05041a, 0 0 22px rgba(255, 190, 90, 0.5); text-shadow: 0 2px 10px #05041a, 0 0 22px rgba(255, 190, 90, 0.5); }
 .title-note { margin: 0; font-style: italic; font-size: 15px; color: #e9defc; text-shadow: 0 1px 6px #000; }

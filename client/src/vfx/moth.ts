@@ -37,6 +37,13 @@ class Moth {
     this.glow = new Sprite(stage.atlas[TEX.glow]);
     this.glow.anchor.set(0.5); this.glow.tint = 0xffe2a0; this.glow.blendMode = 'add';
     this.root.addChild(this.glow);
+    // The moth's sprites arrive with the rest of the art, after the title is up.
+    if (!backdrop.tex.get(MOTH_SPRITES.glide)) { void backdrop.allLoaded.then(() => this.attachBody()); return; }
+    this.attachBody();
+  }
+
+  private attachBody() {
+    if (this.body) return;
     const glide = backdrop.tex.get(MOTH_SPRITES.glide);
     if (glide) {
       this.frames = { glide, up: backdrop.tex.get(MOTH_SPRITES.up) ?? glide, down: backdrop.tex.get(MOTH_SPRITES.down) ?? glide };
