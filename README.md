@@ -261,3 +261,17 @@ host's environment settings, never in the repository. The image runs anywhere co
 ```bash
 docker build -t echobound . && docker run -p 8000:8000 -e COOKIE_SECURE=false echobound
 ```
+
+## Credits
+
+Background music, retuned into A minor and looped for this game (`tools/music.py`):
+
+- **Epic Orchestral Fantasy Theme** by Markus Lindner,
+  [OpenGameArt](https://opengameart.org/content/epic-orchestral-fantasy-theme),
+  licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: pitch moved down two
+  semitones, fade-out removed, looped.
+- **Adventure Intro Title [Cinematic, Epic]** by nene,
+  [OpenGameArt](https://opengameart.org/content/adventure-intro-title-cinematic-epic), CC0.
+
+The game shows the same credit on the journey card at the end of a run.
+

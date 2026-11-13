@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { audio } from '../audio/engine';
+import { soundtrack } from '../audio/soundtrack';
 import { buildPlan, type ArrangementId } from '../audio/plans';
 import type { InstrumentId, Mood, MotifId } from '../shared/music';
 import { api, ApiFailure, newRequestId } from './api';
@@ -83,6 +84,8 @@ function playMusicFor(view: RunView) {
   const fallback = buildPlan(view.state.motifId, view.state.mood, FALLBACK_ARRANGEMENT[view.state.currentNode]);
   const res = audio.playPlan(view.music, fallback);
   if (res.usedFallback) console.warn('[music] server plan rejected, prepared plan used:', res.errors);
+  // The orchestral soundtrack runs under every place; it starts with the journey and keeps going.
+  void soundtrack.start();
 }
 
 interface GameStore {
@@ -223,6 +226,7 @@ export const useGame = create<GameStore>((set, get) => ({
       const view = await api.createRun(motifId, motifName, mood, instrument, newRequestId());
       saveLocal(RUN_KEY, view.runId);
       audio.resetRun();
+      soundtrack.stop();
       gameEvents.emit({ type: 'run-reset' });
       set({ view, hud: { trust: 0, resonance: 0 }, savedRun: view, journey: null, screen: 'story', pending: false, feedback: null, beat: view.scene.beats ? 'arrive' : 'choose' });
       playMusicFor(view);
@@ -353,6 +357,7 @@ export const useGame = create<GameStore>((set, get) => ({
   replay: () => {
     saveLocal(RUN_KEY, null);
     audio.stopMusic(0.8);
+    soundtrack.stop();
     gameEvents.emit({ type: 'run-reset' });
     set({ view: null, savedRun: null, journey: null, song: null, songPending: false, ceremony: null, stair: null, beat: 'choose', screen: 'setup', feedback: null, error: null, journalOpen: false });
   },

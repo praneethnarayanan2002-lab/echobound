@@ -3,6 +3,7 @@ import { hasAsset } from '../assets';
 import { audio } from '../audio/engine';
 import { PART_NAMES, buildSong, type PartId } from '../audio/song';
 import { SongPlayer } from '../audio/songPlayer';
+import { soundtrack } from '../audio/soundtrack';
 import { vocalsFor } from '../audio/vocals';
 import { useGame } from '../state/store';
 import { SongStage } from '../three/songStage';
@@ -69,6 +70,8 @@ export function SongPerformance() {
       hasAsset('cutins', 'mother-singing') ? '/art/cutins/mother-singing.webp' : null, hasAsset('scenes', 'townsfolk') ? '/art/scene-townsfolk.webp' : null]);
     const player = new SongPlayer(song);
     playerRef.current = player;
+    // The finale's song has the stage to itself: the soundtrack waits until it is over.
+    soundtrack.silence(true);
     // A fresh canvas for every performance: a WebGL context is not reused once it has been released.
     const canvas = document.createElement('canvas');
     canvas.className = 'song-canvas';
@@ -149,6 +152,7 @@ export function SongPerformance() {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKey, true);
+      soundtrack.silence(false);
       player.stop();
       world?.dispose();
       canvas.remove();

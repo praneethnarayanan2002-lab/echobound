@@ -165,6 +165,11 @@ def import_optional() -> None:
     from vocals import prepare as prepare_vocals
     vocals = prepare_vocals(ART, ROOT) if (ART / "vocals").is_dir() else {}
     found["vocals"].extend(vocals)
+
+    # The background soundtrack, retuned into the game's key (see tools/music.py).
+    from music import prepare as prepare_music
+    if (ART / "music").is_dir():
+        prepare_music(ART, ROOT)
     print(f"vocals     {len(vocals)} clips")
 
     fout = ROOT / "client" / "public" / "video" / "fx"

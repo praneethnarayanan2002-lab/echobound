@@ -1,0 +1,11 @@
+{
+ "journey-intro": {
+  "url": "/audio/music/journey-intro.m4a",
+  "seconds": 30.25,
+  "handoff": 26.25
+ },
+ "journey-loop": {
+  "url": "/audio/music/journey-loop.m4a",
+  "seconds": 90.25
+ }
+}

@@ -83,6 +83,13 @@ export function JourneyScreen() {
         <div className="row center">
           <button type="button" className="btn btn-primary btn-large" onClick={replay}>Play again</button>
         </div>
+        {/* Required by the CC-BY 4.0 licence of the soundtrack's main track (see Echobound_Art/music/CREDITS.md). */}
+        <p className="music-credit">
+          Music: <a href="https://opengameart.org/content/epic-orchestral-fantasy-theme" target="_blank" rel="noreferrer">Epic Orchestral Fantasy Theme</a> by
+          Markus Lindner, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>;{' '}
+          <a href="https://opengameart.org/content/adventure-intro-title-cinematic-epic" target="_blank" rel="noreferrer">Adventure Intro Title</a> by nene, CC0.
+          Both retuned and looped for this game.
+        </p>
       </motion.article>
     </main>
   );

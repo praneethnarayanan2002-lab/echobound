@@ -573,3 +573,17 @@ the band); not heard by me.
 **Verified:** the image built and run locally with the hosted settings: compression, cache headers,
 video seeking, a secure cookie, cross-site writes refused, the game played into the first choice
 with no errors, and a reload offered to resume. 167 server and browser tests, 50 unit tests.
+
+## 2026-11-13 — An orchestral soundtrack under every place
+The author added two OpenGameArt tracks and chose to have them play under every place, retuned.
+- **Licences (checked on each page):** "Adventure Intro Title [Cinematic, Epic]" by nene, CC0;
+  "Epic Orchestral Fantasy Theme" by Markus Lindner, CC-BY 4.0, which needs a credit and a note
+  of changes. Both are shown on the journey card and in the README.
+- **Retuned:** they were in G minor and B minor; the game's music is A minor. `tools/music.py`
+  moves the pitch (+2 and -2 semitones) keeping the speed, trims the intro's silence, cuts the
+  loop's fade-out and joins its end to its start with a 4 s crossfade. Measured: both now read as
+  A minor, the loop seam has no level jump, peaks sit about 3 dB below full scale.
+- **Played:** the intro once as the journey begins, handing over to the loop, which runs under
+  every place on the Music slider, about 15 dB down so the game's own music (built from the
+  player's theme) stays on top. It dips for a sung line, is silent during the finale's song, and
+  does not play in quiet mode. **Measured** in a test browser with sound; not heard by me.

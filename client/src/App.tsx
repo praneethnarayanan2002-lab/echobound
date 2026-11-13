@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from './audio/engine';
+import { soundtrack } from './audio/soundtrack';
 import { backdrop } from './scene/backdrop';
 import { Foreground } from './scene/Foreground';
 import { SCENES, type SceneId } from './scene/scenes';
@@ -27,7 +28,7 @@ const isSpike = import.meta.env.DEV && new URLSearchParams(window.location.searc
 
 // Development only: a handle on the live singletons for inspection from the console.
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__echobound = { backdrop, stage, audio, storm, rain, clouds, lightning, game: useGame };
+  (window as unknown as Record<string, unknown>).__echobound = { backdrop, stage, audio, soundtrack, storm, rain, clouds, lightning, game: useGame };
 }
 
 function useTall(): boolean {

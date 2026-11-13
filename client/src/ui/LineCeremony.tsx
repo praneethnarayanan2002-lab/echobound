@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PART_COLORS, PART_NAMES, buildPhrase } from '../audio/song';
 import { SongPlayer } from '../audio/songPlayer';
+import { soundtrack } from '../audio/soundtrack';
 import { vocalsFor } from '../audio/vocals';
 import { backdrop } from '../scene/backdrop';
 import { useGame } from '../state/store';
@@ -28,6 +29,8 @@ export function LineCeremony() {
     setSung(0); setLeaving(false);
     const player = new SongPlayer(phrase);
     void player.start();
+    // The soundtrack steps back while the line is sung.
+    soundtrack.dip(true);
     const timers: number[] = [];
     const v = film.current;
     if (cue.film && v) {
@@ -66,7 +69,7 @@ export function LineCeremony() {
     else { const loop = () => { tick(); raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop); }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); finish(); } };
     window.addEventListener('keydown', onKey, true);
-    return () => { window.clearInterval(timer); cancelAnimationFrame(raf); timers.forEach((t) => window.clearTimeout(t)); window.removeEventListener('keydown', onKey, true); player.stop(); };
+    return () => { window.clearInterval(timer); cancelAnimationFrame(raf); timers.forEach((t) => window.clearTimeout(t)); window.removeEventListener('keydown', onKey, true); player.stop(); soundtrack.dip(false); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cue]);
 
