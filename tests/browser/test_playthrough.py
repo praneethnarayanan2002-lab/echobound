@@ -76,6 +76,14 @@ def page(browser, base_url):
     context.close()
 
 
+def tap(locator):
+    """Click something that may leave by itself first (a scene finishing as we reach for its Skip)."""
+    try:
+        locator.click(timeout=2000)
+    except playwright_sync.TimeoutError:
+        pass
+
+
 def to_choice(page, title: str):
     """Get past whatever comes before a place's choice: the line being sung, the stair, the beats."""
     deadline = time.time() + 40
@@ -83,9 +91,9 @@ def to_choice(page, title: str):
         if page.locator(".ceremony").count():
             page.keyboard.press("Escape")
         elif page.locator(".stair .beat-skip").count():
-            page.locator(".stair .beat-skip").click(timeout=2000)
+            tap(page.locator(".stair .beat-skip"))
         elif page.get_by_role("button", name="Skip to the choice").count():
-            page.get_by_role("button", name="Skip to the choice").click(timeout=2000)
+            tap(page.get_by_role("button", name="Skip to the choice"))
         elif page.get_by_role("heading", name=title).count() and page.locator(".choices").count() and not page.locator(".stair").count():
             return
         page.wait_for_timeout(150)
