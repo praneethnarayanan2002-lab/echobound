@@ -8,7 +8,7 @@ precision highp float;
 varying vec2 v;
 uniform sampler2D uDark,uOpen,uPeople,uDoors,uMasks;
 uniform vec2 uCanvas;
-uniform float uBeat,uStreet,uStill,uSoft;
+uniform float uBeat,uStreet,uStill,uSoft,uGroups;
 uniform vec4 uPeopleAt;
 uniform vec2 uDoorsAt;
 uniform float uLightAt,uStart,uEnd;
@@ -89,6 +89,9 @@ void main(){
   route(uv,vec3(.82,.59,uLightAt+1.1),vec3(.63,.66,uLightAt+1.6),arrival,ribbon);
   route(uv,vec3(.21,.425,uLightAt+1.4),vec3(.035,.64,uLightAt+2.1),arrival,ribbon);
  }
+ // Remix: no light from the silent bell. Windows come on in small groups all over, as if Lumen is
+ // learning the words, and no ribbon runs between them.
+ if(uGroups>.5){arrival=uLightAt+.2+hash(floor(uv*vec2(9.,6.))+uStreet*7.)*2.3;ribbon=0.;}
  float warmth=ease(.02,.22,lit.r-lit.b)*ease(.42,.8,lit.r);
  float since=uBeat-arrival;
  float windowDelay=hash(floor(uv*vec2(96.,54.)))*.22;
@@ -146,7 +149,7 @@ export class TownWakeRenderer {
   private canvas: HTMLCanvasElement;
   readonly loaded: Promise<void>;
 
-  constructor(canvas: HTMLCanvasElement, scene: WakeScene, still = false, soft = false) {
+  constructor(canvas: HTMLCanvasElement, scene: WakeScene, still = false, soft = false, groups = false) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('WebGL unavailable');
@@ -161,7 +164,7 @@ export class TownWakeRenderer {
         gl.attachShader(this.program, shader);
       }
       gl.linkProgram(this.program);
-      this.loaded = this.setup(scene, still, soft);
+      this.loaded = this.setup(scene, still, soft, groups);
     } catch (error) { this.dispose(); throw error; }
   }
 
@@ -169,7 +172,7 @@ export class TownWakeRenderer {
    * Everything after compiling, spread over frames so no single frame does much: wait for the link,
    * then load the pictures, then send them to the graphics card one per frame, then the masks.
    */
-  private async setup(scene: WakeScene, still: boolean, soft: boolean): Promise<void> {
+  private async setup(scene: WakeScene, still: boolean, soft: boolean, groups: boolean): Promise<void> {
     const gl = this.gl;
     const parallel = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
     if (parallel) while (!this.dead && !gl.getProgramParameter(this.program, parallel.COMPLETION_STATUS_KHR)) await nextFrame();
@@ -184,7 +187,7 @@ export class TownWakeRenderer {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
       const attr = gl.getAttribLocation(this.program, 'p'); gl.enableVertexAttribArray(attr); gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0);
       gl.uniform1f(this.u('uStreet'), scene === 'street' ? 1 : 0);
-      gl.uniform1f(this.u('uStill'), +still); gl.uniform1f(this.u('uSoft'), +soft);
+      gl.uniform1f(this.u('uStill'), +still); gl.uniform1f(this.u('uSoft'), +soft); gl.uniform1f(this.u('uGroups'), +groups);
       gl.uniform1f(this.u('uLightAt'), scene === 'street' ? W.streetLight : W.townLight);
       gl.uniform1f(this.u('uStart'), scene === 'street' ? W.street : W.town);
       gl.uniform1f(this.u('uEnd'), W.end);

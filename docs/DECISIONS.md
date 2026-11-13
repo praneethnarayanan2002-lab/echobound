@@ -540,3 +540,22 @@ average frame rate in these runs follows the display's refresh rate, which chang
 runs, so only the hitches are compared. Not measured on the author's own browser.
 **Not verified by ear.** Timing, levels and pitch are measured; how the fitted clips sound is
 for the author to judge. The built-in singer remains one click away in the sound panel.
+
+## 2026-11-13 — Each ending sounds and looks like its story
+The Remix ending's story says the old bell stays silent ("leave a space where the old bell would
+have answered… The storm shatters into it… windows light in small groups, as if Lumen is learning
+the words… The old bell hangs silent above you"), but the song rang the great bell, the stage
+struck it and filled it with gold, and the town film showed light pouring from the tower. Quiet
+("leave the bell still") had the same strike and tolling. The story text is kept; the rest follows it:
+- **Only Restore rings the bell.** The great bell, the clapper strike and the gold light climbing
+  the bell are Restore's alone. After the last note, Remix and Quiet play nothing on the bell
+  (those notes move to the harp).
+- **Remix:** the storm answers instead, with thunder, a rhythm on drums and pulse, and high notes
+  falling like rain; on the stage the camera opens and a ring of Remix's colour spreads, the bell
+  left dark. The town lights in scattered groups, not from the tower, and the generated town film
+  (light from the tower) is not used; the title is written over the lit town instead.
+- **Quiet:** the bell is not struck and the clapper barely moves; the lullaby ends on the harp.
+- The song's note for each ending says so ("The old bell stays silent…", "The bell stays still…").
+**Verified:** 51 unit tests (new: no bell after the last note outside Restore, Remix's storm
+answer, a still clapper in Remix), the full server and browser suite, and the Remix finale on
+screen (dark bell at the answer, town lighting in groups, title over the lit town). Not heard.

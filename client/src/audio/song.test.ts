@@ -104,8 +104,16 @@ describe('the song builder', () => {
       const loud = built.ending !== 'quiet';
       expect(forces(built.lines[3].startBeat, b0).has('timpani')).toBe(true);   // the fourth line is the same in every ending
       const answer = forces(built.answerBeat, built.answerBeat + 0.25);
-      for (const inst of ['bell', 'strings', 'harp']) expect(answer.has(inst as never)).toBe(true);
+      for (const inst of ['strings', 'harp']) expect(answer.has(inst as never)).toBe(true);
       expect(answer.has('timpani')).toBe(loud);
+      // Only Restore answers on the bell; after the last note, Remix and Quiet never touch it.
+      expect(answer.has('bell')).toBe(built.ending === 'restore');
+      if (built.ending !== 'restore') expect(built.notes.some((n) => n.inst === 'bell' && n.beat >= built.answerBeat)).toBe(false);
+      // Remix: the storm answers with a rhythm, and notes falling high like rain.
+      if (built.ending === 'remix') {
+        expect(forces(built.answerBeat, built.answerBeat + 4).has('pulse')).toBe(true);
+        expect(built.notes.filter((n) => n.inst === 'harp' && n.beat > built.answerBeat && n.beat < built.answerBeat + 4 && n.midi[0] >= 76).length).toBeGreaterThan(10);
+      }
       expect(answer.has('choir')).toBe(loud);
       // The last note itself is sung with nothing sounding against it.
       expect(built.notes.some((n) => n.beat === built.lastNoteBeat && n.inst !== 'lead' && n.inst !== 'mother')).toBe(false);
@@ -132,7 +140,7 @@ describe('the song builder', () => {
       const C = built.codaBeat!;
       const at = (beat: number, inst: string) => built.notes.filter((n) => n.inst === inst && Math.abs(n.beat - C - beat) < 1e-9);
       expect(at(WAKE_BEATS.townLight, 'harp').length).toBeGreaterThan(0);
-      expect(at(WAKE_BEATS.streetLight, 'bell').some((n) => n.vel <= 0.28)).toBe(true);
+      expect(at(WAKE_BEATS.streetLight, built.ending === 'restore' ? 'bell' : 'harp').some((n) => n.vel <= 0.28)).toBe(true);
       expect(at(WAKE_BEATS.doors[0], 'strings').some((n) => n.dur >= WAKE_BEATS.people[0] - WAKE_BEATS.doors[0])).toBe(true);
       expect(at(WAKE_BEATS.people[0], 'harp').length).toBeGreaterThan(0);
       expect(at(WAKE_BEATS.people[0], 'choir').length > 0).toBe(built.ending !== 'quiet');

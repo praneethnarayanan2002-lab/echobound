@@ -385,6 +385,12 @@ export class SongStage {
     this.ring.userData.t = 0;
   }
 
+  /** The storm's answer (Remix): the camera opens and a ring of its colour spreads, the bell untouched. */
+  private shatter() {
+    this.climax = 1;
+    this.ring.userData.t = 0;
+  }
+
   /** Advance to a beat of the song and draw. `dt` is real seconds since the last call. */
   update(beat: number, dt: number) {
     if (this.disposed) return;
@@ -408,6 +414,9 @@ export class SongStage {
     const focus = hasBell ? ease(clamp01((fromStrike + 1.1) / 1.1)) : 0;
     const bellFrame = this.bellMotion.advance(song, beat, dt, this.bell?.group.rotation.z ?? 0, still);
     if (bellFrame.strike) this.strike();
+    // In Remix the storm answers in the bell's place: the wide shot and a burst of the ending's
+    // colour, with the bell itself left still and dark.
+    else if (bellFrame.answer && song.ending === 'remix') this.shatter();
     this.lastBeat = beat;
 
     // The bell: a damped swing pushed by the music, hanging from where the chain meets the beam.
@@ -459,7 +468,8 @@ export class SongStage {
     }
     // As the last line is sung the restored melody reaches the bell: gold light climbs through its
     // engravings from the lip upward, and has filled it by the time the last note is answered.
-    if (song.motherBeat !== null && song.codaBeat !== null) {
+    // Only in Restore: in Remix the old bell stays silent and dark, and in Quiet it is left to rest.
+    if (song.ending === 'restore' && song.motherBeat !== null && song.codaBeat !== null) {
       const bottom = BELL.top - BELL.height - 0.1, top = BELL.top + 0.2;
       const rise = clamp01((beat - song.motherBeat) / Math.max(1, song.answerBeat - song.motherBeat));
       this.lightLine.constant = bottom + (top - bottom) * (beat >= song.answerBeat ? 1 : ease(rise) * 0.86);

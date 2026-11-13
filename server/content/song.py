@@ -34,8 +34,8 @@ VOICE = {
 
 BELL = {
     "E_RESTORE": ("restore", "And Lu-men sings its song a-gain", "The great bell lands the last note where it always was."),
-    "E_REMIX": ("remix", "And Lu-men learns a brand new song", "The bell takes the last note somewhere new."),
-    "E_QUIET": ("quiet", "And Lu-men rests, the bell can sleep", "The last note is left soft, like a lullaby."),
+    "E_REMIX": ("remix", "And Lu-men learns a brand new song", "The old bell stays silent. The storm takes the last note somewhere new."),
+    "E_QUIET": ("quiet", "And Lu-men rests, the bell can sleep", "The bell stays still. The last note is left soft, like a lullaby."),
 }
 
 TITLES = {"E_RESTORE": "{name}, Remembered", "E_REMIX": "{name}, Made New", "E_QUIET": "Lullaby for {name}"}
