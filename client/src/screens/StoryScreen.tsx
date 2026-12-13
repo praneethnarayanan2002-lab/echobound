@@ -63,6 +63,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
   const [peek, setPeek] = useState(false);
   const { scene, choices, state } = view;
   const sceneKey = `${view.runId}-${state.stateVersion}`;
+  const journeyProgress = Math.min(100, Math.round(scene.sceneNumber / scene.totalScenes * 10) * 10);
 
   const panelSide = tall ? 'bottom' : SCENES[scene.nodeId].panel;
 
@@ -124,6 +125,9 @@ export function StoryScreen({ tall }: { tall: boolean }) {
           <button type="button" className="icon-btn" aria-label="Journal" title="Journal (J)" onClick={() => setJournalOpen(true)}>✎</button>
           <button type="button" className="icon-btn" aria-pressed={peek} aria-label={peek ? 'Show the story' : 'View the scene'} title="View scene (V)" onClick={() => setPeek(!peek)}>{peek ? '☰' : '◉'}</button>
           <button type="button" className="icon-btn" aria-label="Pause" title="Pause (P)" onClick={() => setPaused(true)}>❚❚</button>
+          <span className="journey-progress" role="progressbar" aria-label="Journey progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={journeyProgress}>
+            {journeyProgress}%
+          </span>
         </nav>
       </header>
 
