@@ -361,6 +361,7 @@ button:disabled { cursor: not-allowed; }
 .stair-words p { margin: 0; max-width: 820px; font-family: var(--f-display); font-style: italic; font-size: clamp(20px, 2.5vw, 33px); line-height: 1.4; text-align: center; text-shadow: 0 2px 12px #000; }
 @keyframes stairWords { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .ending-after { margin: 12px 0 4px; padding-top: 12px; border-top: 1px solid rgba(120, 90, 40, 0.35); font-family: var(--f-display); font-style: italic; font-size: 1.12em; text-align: center; color: #5a3410; }
+.ending-epilogue { margin: 8px 0 4px; font-family: var(--f-display); font-style: italic; font-size: 1.02em; line-height: 1.35; text-align: center; color: #5a3410; }
 .story-screen:not(.beat-choose) .status-bar { opacity: 0; }
 /* A line being sung, or the stair: the story steps back and leaves the moment alone. */
 .story-screen .story-panel, .story-screen .top-bar { transition: opacity 0.6s ease; }

@@ -24,6 +24,12 @@ const AIR: Record<string, [string, number][]> = {
   S1: [['gold-particles', 0.22]], S4: [['embers', 0.3]], E_RESTORE: [['gold-particles', 0.3]], E_REMIX: [['gold-particles', 0.3]],
 };
 
+const ENDING_EPILOGUES: Partial<Record<NonNullable<StoryState['endingId']>, string>> = {
+  E_RESTORE: 'As the remembered song travels through Lumen, the first windows glow with morning.',
+  E_REMIX: 'A new rhythm carries into the streets, and soon the townsfolk begin to answer it.',
+  E_QUIET: 'With the bell resting, the town wakes to birdsong, footsteps, and the hush of morning.',
+};
+
 function getEndingBadges(state: StoryState): { icon: string; name: string }[] {
   const badges: { icon: string; name: string }[] = [];
   if (state.endingId === 'E_RESTORE') badges.push({ icon: '♪', name: 'Keeper of Memory' });
@@ -35,6 +41,20 @@ function getEndingBadges(state: StoryState): { icon: string; name: string }[] {
   if (state.resonance >= 4) badges.push({ icon: '♫', name: 'High Resonance' });
   if (state.trust >= 4) badges.push({ icon: '❦', name: 'Deep Trust' });
   return badges;
+}
+
+function getEndingEpilogue(state: StoryState): string | null {
+  const opening = state.endingId ? ENDING_EPILOGUES[state.endingId] : null;
+  if (!opening) return null;
+
+  const details: string[] = [];
+  if (state.mothRescued) details.push('the moth glimmers above the square');
+  if (state.keeperJoined) details.push('the keeper listens at your side');
+  if (state.crystalBorrowed) details.push('the crystal catches the first light');
+  const companions = details.length
+    ? `${details.join('; ').replace(/^./, (letter) => letter.toUpperCase())}.`
+    : 'For a quiet moment, you stay and listen as the town wakes around you.';
+  return `${opening} ${companions}`;
 }
 
 export function StoryScreen({ tall }: { tall: boolean }) {
@@ -64,6 +84,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
   const { scene, choices, state } = view;
   const sceneKey = `${view.runId}-${state.stateVersion}`;
   const journeyProgress = Math.min(100, Math.round(scene.sceneNumber / scene.totalScenes * 10) * 10);
+  const endingEpilogue = getEndingEpilogue(state);
 
   const panelSide = tall ? 'bottom' : SCENES[scene.nodeId].panel;
 
@@ -173,6 +194,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
           {pending && <p className="forming" role="status">The next echo is forming…</p>}
 
           {scene.isEnding && beats?.after && <p className="ending-after">{beats.after}</p>}
+          {scene.isEnding && endingEpilogue && <p className="ending-epilogue">{endingEpilogue}</p>}
           {scene.isEnding && (
             <>
               <div className="journey-complete" role="status">
