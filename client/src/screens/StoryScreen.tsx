@@ -5,6 +5,7 @@ import { backdrop } from '../scene/backdrop';
 import { SCENES } from '../scene/scenes';
 import { MOTIFS } from '../shared/music';
 import { useGame } from '../state/store';
+import type { StoryState } from '../state/types';
 import { Banner } from '../ui/Banner';
 import { ArriveCard, Dialogue, MemoryFlash } from '../ui/Beats';
 import { FxClip } from '../ui/FxClip';
@@ -23,6 +24,19 @@ const AIR: Record<string, [string, number][]> = {
   S1: [['gold-particles', 0.22]], S4: [['embers', 0.3]], E_RESTORE: [['gold-particles', 0.3]], E_REMIX: [['gold-particles', 0.3]],
 };
 
+function getEndingBadges(state: StoryState): { icon: string; name: string }[] {
+  const badges: { icon: string; name: string }[] = [];
+  if (state.endingId === 'E_RESTORE') badges.push({ icon: '♪', name: 'Keeper of Memory' });
+  if (state.endingId === 'E_REMIX') badges.push({ icon: '✦', name: 'New Songmaker' });
+  if (state.endingId === 'E_QUIET') badges.push({ icon: '☾', name: 'Gentle Heart' });
+  if (state.mothRescued) badges.push({ icon: '◆', name: 'Moth Friend' });
+  if (state.keeperJoined) badges.push({ icon: '✧', name: 'True Ally' });
+  if (state.crystalBorrowed) badges.push({ icon: '◈', name: 'Crystal Keeper' });
+  if (state.resonance >= 4) badges.push({ icon: '♫', name: 'High Resonance' });
+  if (state.trust >= 4) badges.push({ icon: '❦', name: 'Deep Trust' });
+  return badges;
+}
+
 export function StoryScreen({ tall }: { tall: boolean }) {
   const view = useGame((s) => s.view)!;
   const pending = useGame((s) => s.pending);
@@ -35,6 +49,7 @@ export function StoryScreen({ tall }: { tall: boolean }) {
   const setPaused = useGame((s) => s.setPaused);
   const setJournalOpen = useGame((s) => s.setJournalOpen);
   const openJourney = useGame((s) => s.openJourney);
+  const replay = useGame((s) => s.replay);
   const openSong = useGame((s) => s.openSong);
   const songPending = useGame((s) => s.songPending);
   const songOpen = useGame((s) => !!s.song);
@@ -155,10 +170,29 @@ export function StoryScreen({ tall }: { tall: boolean }) {
 
           {scene.isEnding && beats?.after && <p className="ending-after">{beats.after}</p>}
           {scene.isEnding && (
-            <div className="row center ending-actions">
-              <button type="button" className="btn btn-night" onClick={openSong}>♪ Hear your song again</button>
-              <button type="button" className="btn btn-primary" onClick={() => void openJourney()}>View your journey card</button>
-            </div>
+            <>
+              <div className="journey-complete" role="status">
+                <span className="journey-complete-kicker">Journey complete</span>
+                <strong>Congratulations, {state.motifName}</strong>
+                <div className="ending-stats" aria-label="Final journey scores">
+                  <span><b>{state.trust}</b> Trust</span>
+                  <span><b>{state.resonance}</b> Resonance</span>
+                </div>
+                <div className="achievement-badges" aria-label="Achievement badges">
+                  {getEndingBadges(state).map((badge) => (
+                    <div className="achievement-badge" key={badge.name} title={badge.name}>
+                      <span className="badge-icon" aria-hidden="true">{badge.icon}</span>
+                      <span>{badge.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="row center ending-actions">
+                <button type="button" className="btn btn-night" onClick={openSong}>♪ Hear your song again</button>
+                <button type="button" className="btn btn-primary" onClick={() => void openJourney()}>View your journey card</button>
+                <button type="button" className="mini" onClick={replay}>Play again</button>
+              </div>
+            </>
           )}
           <p className="motif-line" title="Your motif and the arrangement around it">
             <span aria-hidden="true">♪</span> <b>{state.motifName}</b> <span>{MOTIFS[state.motifId].noteNames}</span>

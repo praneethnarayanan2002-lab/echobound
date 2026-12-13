@@ -755,7 +755,75 @@ button:disabled { cursor: not-allowed; }
   50%       { background-position: -60% 0; }
 }
 .choice-locked .choice-hint { font-weight: 500; opacity: 1; }
-.ending-actions { margin-top: 12px; }
+.journey-complete {
+  margin: 14px 0 10px;
+  padding: 11px 14px 10px;
+  border-top: 1px solid rgba(120, 90, 40, 0.35);
+  border-bottom: 1px solid rgba(120, 90, 40, 0.35);
+  text-align: center;
+  color: #563416;
+}
+.journey-complete-kicker {
+  display: block;
+  margin-bottom: 2px;
+  font-family: var(--f-caps);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8a5b24;
+}
+.journey-complete strong {
+  display: block;
+  font-family: var(--f-display);
+  font-size: clamp(20px, 2.2vw, 28px);
+  line-height: 1.15;
+}
+.ending-stats {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  margin-top: 7px;
+  font-family: var(--f-caps);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+.ending-stats b {
+  color: #8a5b24;
+  font-size: 16px;
+}
+.achievement-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 9px;
+}
+.achievement-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 9px 4px 5px;
+  border: 1px solid rgba(120, 90, 40, 0.42);
+  border-radius: 999px;
+  background: rgba(255, 248, 218, 0.72);
+  font-family: var(--f-caps);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.035em;
+}
+.badge-icon {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: #7a5123;
+  color: #fff5cf;
+  font-size: 12px;
+}
+.ending-actions { margin-top: 12px; flex-wrap: wrap; }
 .status-bar { display: flex; gap: 20px; justify-content: center; padding: 7px 12px 8px; font-size: 13px; font-style: italic; color: #d9cff5; text-shadow: 0 1px 4px #000; }
 .status-bar .keys { font-style: normal; font-family: var(--f-caps); font-weight: 700; font-size: 12.6px; letter-spacing: 0.03em; opacity: 0.8; align-self: center; }
 
