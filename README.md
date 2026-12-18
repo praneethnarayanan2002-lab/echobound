@@ -2,11 +2,30 @@
 
 *Your choices. Your melody. Your ending.*
 
-A soundtrack-driven story adventure. Lumen is a paper-cut town at twilight that has lost
-its last bell note. You carry a four-note motif through five scenes while a storm of
-silence builds, then choose how it ends.
+A soundtrack-driven story adventure. Lumen is a painted town at twilight that has lost
+its last bell note. You carry a four-note motif through five places while a storm of
+silence builds, choose how it ends, and hear the song your choices wrote sung back to you.
 
-All sound is synthesized in the browser with Tone.js. There are no audio files.
+- **Play it:** https://echobound.onrender.com/ (the free server sleeps when idle; the first visit can take up to a minute)
+- **Course:** Generative AI Tools (ECE:5230), Fall 2026, final project. Team 13; members and contributions are in the final report.
+
+## AI services and API keys
+
+**None are needed to run the game.** Generative AI was used to make the game, not while it runs:
+
+| Tool | What it made |
+|---|---|
+| Claude Code (Anthropic) | the game code, tests, asset tools and hosting setup |
+| ChatGPT / Codex image generation (OpenAI) | the blueprint, and every painting, character, portrait and prop in `client/public/art/` |
+| Higgsfield: Wan 3.0, FLUX video edit, Genjutsu motion control | the intro film (`client/public/video/intro.mp4`) |
+| Higgsfield: Grok Imagine Video 1.5 Lite | the town-waking film in the finale |
+| Higgsfield: ElevenLabs Music, Seed Audio | the sung lyric clips (`client/public/audio/vocals/`), the intro score and narration |
+| Depth Anything V2 Small (open model, run locally) | depth maps for the parallax and the finale stage (`tools/make_depth.py`) |
+
+Instruments, the orchestra and sound effects are synthesized in the browser with Tone.js; the
+background score is two Creative Commons tracks (see Credits). An optional run-time text layer
+is designed behind `USE_AI` (and `LLM_API_KEY` in `.env`); it is off, and the game is fully
+playable without it.
 
 ## Requirements
 
@@ -25,7 +44,7 @@ cd client
 npm install
 cd ..
 
-cp .env.example .env   # optional; the game is fully playable with USE_AI=false
+cp .env.example .env   # optional; no keys are needed, the game is fully playable with USE_AI=false
 ```
 
 ## Run
